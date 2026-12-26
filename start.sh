@@ -14,7 +14,7 @@ fail() {
 }
 
 answers && exit 0
-if [[ ! -x $app || -n $(find *.go go.mod static -newer $app) ]]; then
+if [[ ! -x $app || -n $(find *.go go.mod static/index.html -newer $app) ]]; then
   [[ $1 == --quick ]] && exit 1
   echo "Building the app…"
   ./build.sh || fail "$1" "The app wasn't built. The reason is above."
