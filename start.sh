@@ -1,33 +1,31 @@
-#!/bin/zsh -l
-# Used by `rex do jobs`. Starts Docker Desktop if it's off, then the job tracker, and waits until it answers.
-# It notes this run in .rex-started, so stop.sh only stops an app that Rex started.
+#!/bin/zsh
+# Used by `rex do jobs`. Starts the app if it's off, and waits until it answers.
+# With --quick it never builds and never waits for a key, and fails if a person needs to see what happens.
+# It notes the app's process in .rex-started, so stop.sh only stops an app that Rex started.
 cd "${0:A:h}" || exit 1
+app=$PWD/job-tracker
 
+answers() { curl -fs -m 2 -o /dev/null http://127.0.0.1:8010/api/statuses }
 fail() {
-  echo "\n$1"
+  [[ $1 == --quick ]] && exit 1
+  echo "\n$2"
   read -r "?Press Enter to close. "
   exit 1
 }
 
-if ! docker info >/dev/null 2>&1; then
-  echo "Starting Docker Desktop…"
-  open -a Docker || fail "Docker Desktop didn't open."
-  for i in {1..90}; do
-    docker info >/dev/null 2>&1 && break
-    sleep 2
-  done
-  docker info >/dev/null 2>&1 || fail "Docker Desktop didn't start within 3 minutes."
+answers && exit 0
+if [[ ! -x $app || -n $(find *.go go.mod static -newer $app) ]]; then
+  [[ $1 == --quick ]] && exit 1
+  echo "Building the app…"
+  ./build.sh || fail "$1" "The app wasn't built. The reason is above."
 fi
 
-was_on=$(docker compose ps -q --status running 2>/dev/null)
-docker compose up -d || fail "The job tracker didn't start. The reason is above."
-for i in {1..30}; do
-  curl -fs -m 2 -o /dev/null http://127.0.0.1:8010/api/statuses && {
-    if [[ -z $was_on ]]; then
-      docker inspect -f '{{.State.StartedAt}}' job-tracker > .rex-started # when this run began
-    fi
-    exit 0
-  }
-  sleep 1
+# setsid lets the app outlive the pane that started it.
+/usr/bin/perl -MPOSIX -e 'my $pid = fork; if ($pid) { print "$pid\n"; exit } setsid();
+  open STDIN, "</dev/null"; open STDOUT, ">", "job-tracker.log"; open STDERR, ">&STDOUT"; exec @ARGV' $app > .rex-started
+for i in {1..50}; do
+  answers && exit 0
+  sleep 0.1
 done
-fail "The job tracker started but isn't answering. Try: docker compose logs"
+cat job-tracker.log
+fail "$1" "The app didn't start. The reason is above."

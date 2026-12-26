@@ -41,15 +41,11 @@ local function ask(method, path, body)
   end
   local result = rex.exec(argv)
   if not result or result.code ~= 0 or not result.stdout or result.stdout == "" then
-    return nil, "The app is not running. Open Docker Desktop, then run: docker compose up -d"
+    return nil, "The app is not running. Press q, then run: rex do jobs"
   end
   local answer = rex.json.decode(result.stdout)
   if type(answer) ~= "table" then return nil, "The app gave an answer this block can't read." end
   if type(answer.detail) == "string" then return nil, answer.detail end
-  if type(answer.detail) == "table" then
-    local first = answer.detail[1] or {}
-    return nil, (tostring(first.msg or "That didn't work"):gsub("^Value error, ", ""))
-  end
   return answer
 end
 

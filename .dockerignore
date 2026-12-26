@@ -1,8 +1,9 @@
 data
-tests
 rex
-__pycache__
 .idea
 .git
 .rex-started
 .github
+/job-tracker
+*_test.go
+*.log

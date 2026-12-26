@@ -98,7 +98,7 @@ async function api(path, method = 'GET', body) {
     res = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
   } catch { throw new Error('The app is not running. Start it with: docker compose up -d'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(Array.isArray(data.detail) ? data.detail.map(d => d.msg.replace('Value error, ', '')).join('. ') : data.detail || 'Something went wrong');
+  if (!res.ok) throw new Error(data.detail || 'Something went wrong');
   return data;
 }
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }

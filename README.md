@@ -9,7 +9,7 @@ You can use it two ways, and both show the same jobs:
 | **What you see** | A web page at http://localhost:8010 | A clickable block inside the [Rex](https://www.superlogical.com/rex) terminal, plus the web page |
 | **Start** | `docker compose up -d` | `rex do jobs` |
 | **Stop** | `docker compose down` | Press `q` in the Jobs block |
-| **Runs on** | Anything with Docker | A Mac with Docker Desktop and Rex 1.1 or newer |
+| **Runs on** | Anything with Docker | A Mac with Rex 1.1 or newer. Docker isn't used to run it |
 
 ## What it does
 
@@ -44,7 +44,8 @@ Deadlines use New York time. To change that, start it with your own time zone:
 
 ## Option 2: With Rex
 
-1. Install Docker Desktop and [Rex](https://www.superlogical.com/rex).
+1. Install [Rex](https://www.superlogical.com/rex), and either [Go](https://go.dev/dl) or Docker Desktop. That one is
+   only used to build the app, which is a single program with nothing else to install.
 2. Add these lines to your Rex config file, `~/.config/rex/init.lua`. Change the path to where you cloned this:
    ```lua
    package.path = "/path/to/job-tracker/rex/?.lua;" .. package.path
@@ -57,7 +58,7 @@ Deadlines use New York time. To change that, start it with your own time zone:
    rex do jobs
    ```
 
-The first start builds the app, so it takes longer. If Docker Desktop is off, `rex do jobs` opens it for you.
+The first start builds the app, so it takes longer. It builds again only when the code changes.
 
 ### Keys in the Jobs block
 
@@ -76,7 +77,7 @@ You can also click a job to pick it, and click it again to edit it.
 
 ```
 Jobs block (rex/jobs.lua)  ──┐
-                             ├──>  API on localhost:8010 (Docker)  ──>  data/applications.csv
+                             ├──>  API on localhost:8010 (main.go)  ──>  data/applications.csv
 Web page (static/index.html) ┘
 ```
 
@@ -85,7 +86,8 @@ Web page (static/index.html) ┘
   `start.sh` if the app is off. Your terminal keeps running out of sight.
 - `restore.sh` brings that terminal back if Jobs is closed some other way than with `q`.
 - `stop.sh` runs when a Jobs block closes. It stops the app only if Rex started it and no other Jobs block is open.
-  If you started it with `docker compose up -d`, it stays on.
+  If you started it another way, such as with `docker compose up -d`, it stays on.
+- `build.sh` makes the `job-tracker` program. You can also run that by itself, without Rex or Docker.
 
 Rex's block plugins are new, so a Rex update could break the block. The web page doesn't depend on Rex.
 
@@ -106,7 +108,16 @@ curl -X PATCH http://localhost:8010/api/jobs/JOB_ID -H 'Content-Type: applicatio
   -d '{"status": "Applied"}'
 ```
 
-All the calls are listed at http://localhost:8010/docs.
+| Call | Does |
+|---|---|
+| `GET /api/jobs` | Lists the jobs |
+| `POST /api/jobs` | Adds a job. Only `company` is required |
+| `PATCH /api/jobs/{id}` | Changes the fields you send |
+| `DELETE /api/jobs/{id}` | Deletes a job |
+| `POST /api/preview` | Reads a job link, `{"url": "…"}`, and saves nothing |
+| `GET /api/statuses` | Lists the statuses |
+
+**Fields:** company, role, status, deadline, date_applied, job_url, company_url, location, pay, contact, notes.
 
 **Statuses:** Saved, Applying, Applied, Online test, Interview, Final round, Offer, Accepted, Rejected, No reply, Withdrawn.
 
@@ -120,7 +131,7 @@ Paste link only reads public web pages. It refuses links that lead to your compu
 ## Tests
 
 ```sh
-python3 tests/test_store.py
+go test ./...
 ```
 
 ## License

@@ -1,9 +1,12 @@
-FROM python:3.15-slim
-WORKDIR /app
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/app/data
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY *.py ./
+FROM golang:1-alpine AS build
+WORKDIR /src
+COPY go.mod *.go ./
 COPY static ./static
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /job-tracker .
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /job-tracker /job-tracker
+ENV ADDR=0.0.0.0:8010 DATA_DIR=/app/data
 EXPOSE 8010
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8010"]
+CMD ["/job-tracker"]

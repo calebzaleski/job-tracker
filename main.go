@@ -2,6 +2,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,9 @@ import (
 	"strings"
 	_ "time/tzdata" // the Docker image has no time zones of its own
 )
+
+//go:embed static/index.html
+var page []byte
 
 func main() {
 	program, _ := os.Executable()
@@ -32,6 +36,10 @@ func setting(name, fallback string) string {
 
 func newServer(s *store) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page)
+	})
 	mux.HandleFunc("GET /api/statuses", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, statuses)
 	})
@@ -63,6 +71,28 @@ func newServer(s *store) http.Handler {
 	mux.HandleFunc("DELETE /api/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		answer(w, 200, map[string]string{"deleted": id}, s.delete(id))
+	})
+	// Reads a job page and returns what it found. Saves nothing.
+	mux.HandleFunc("POST /api/preview", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ URL string }
+		err := readBody(w, r, &body)
+		link := strings.TrimSpace(body.URL)
+		if err == nil && link == "" {
+			err = invalid("paste a link first")
+		} else if err == nil && !isLink(link) {
+			err = invalid("links must start with http:// or https://")
+		}
+		if err != nil {
+			answer(w, 0, nil, err)
+			return
+		}
+		note := ""
+		found, err := preview(link)
+		if err != nil { // the form still opens
+			found, note = row{}, "Couldn't read that page, so fill in the details yourself."
+		}
+		found["job_url"] = link
+		reply(w, 200, map[string]any{"job": found, "note": note})
 	})
 	return guard(mux)
 }

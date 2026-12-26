@@ -81,6 +81,13 @@ func TestCopiedRowGetsItsOwnID(t *testing.T) {
 	}
 }
 
+func TestOldMacLineEndings(t *testing.T) {
+	jobs := byCompany(t, newStore(t, "company,deadline\rAcme,2027-1-5\rGlobex,\r"))
+	if len(jobs) != 2 || jobs["Acme"].row["deadline"] != "2027-01-05" {
+		t.Errorf("jobs = %v", jobs)
+	}
+}
+
 func TestOldWindowsEncoding(t *testing.T) {
 	if _, ok := byCompany(t, newStore(t, "company\nCaf\xe9 \x96 Co\n"))["Café – Co"]; !ok {
 		t.Error("the name was misread")

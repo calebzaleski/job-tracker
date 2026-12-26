@@ -62,6 +62,9 @@ func (s *store) read() (columns []string, rows []row, err error) {
 	if strings.TrimSpace(text) == "" {
 		return fields, nil, nil
 	}
+	if !strings.Contains(text, "\n") { // some older Mac programs end lines this way
+		text = strings.ReplaceAll(text, "\r", "\n")
+	}
 
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.FieldsPerRecord = -1
@@ -134,7 +137,6 @@ func (s *store) write(columns []string, rows []row) error {
 	var out bytes.Buffer
 	out.WriteString("\ufeff") // tells Excel that the text is UTF-8
 	writer := csv.NewWriter(&out)
-	writer.UseCRLF = true
 	writer.Write(columns)
 	for _, r := range rows {
 		cells := make([]string, len(columns))
@@ -270,7 +272,7 @@ func newID() string { return fmt.Sprintf("%08x", rand.Uint32()) }
 
 // parseDate returns YYYY-MM-DD. Spreadsheets like to turn dates into 1/5/27.
 func parseDate(text string) (string, bool) {
-	for _, layout := range []string{time.DateOnly, "1/2/2006", "1/2/06"} {
+	for _, layout := range []string{"2006-1-2", "1/2/2006", "1/2/06"} {
 		if date, err := time.Parse(layout, strings.TrimSpace(text)); err == nil {
 			return date.Format(time.DateOnly), true
 		}
