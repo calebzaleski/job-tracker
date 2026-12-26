@@ -8,7 +8,7 @@ You can use it two ways, and both show the same jobs:
 |---|---|---|
 | **What you see** | A web page at http://localhost:8010 | A clickable block inside the [Rex](https://www.superlogical.com/rex) terminal, plus the web page |
 | **Start** | `docker compose up -d` | `rex do jobs` |
-| **Stop** | `docker compose down` | Close the Jobs block |
+| **Stop** | `docker compose down` | Press `q` in the Jobs block |
 | **Runs on** | Anything with Docker | A Mac with Docker Desktop and Rex 1.1 or newer |
 
 ## What it does
@@ -68,6 +68,7 @@ The first start builds the app, so it takes longer. If Docker Desktop is off, `r
 | `a` | Add a job | `d` | Delete (asks first) |
 | `p` | Paste a job link | `/` | Search |
 | `s` | Next status | `h` | Show or hide finished jobs |
+| `q` | Quit, and get your terminal back | `r` | Refresh |
 
 You can also click a job to pick it, and click it again to edit it.
 
@@ -80,7 +81,9 @@ Web page (static/index.html) ┘
 ```
 
 - `rex/jobs.lua` is a Rex block plugin. It draws the list and uses the same API as the web page.
-- `rex/jobs_action.lua` adds the `rex do jobs` command. It opens the block and runs `start.sh` if the app is off.
+- `rex/jobs_action.lua` adds the `rex do jobs` command. It swaps the pane you ran it in for the Jobs block, and runs
+  `start.sh` if the app is off. Your terminal keeps running out of sight.
+- `restore.sh` brings that terminal back if Jobs is closed some other way than with `q`.
 - `stop.sh` runs when a Jobs block closes. It stops the app only if Rex started it and no other Jobs block is open.
   If you started it with `docker compose up -d`, it stays on.
 

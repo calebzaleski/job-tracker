@@ -2,12 +2,16 @@
 # Runs when a Jobs block closes. Stops the app if `rex do jobs` started it and no Jobs block is still open.
 # An app started with a plain `docker compose up -d` is left running.
 # Rex also "closes" a block when it only reloads it, so this waits for it to come back first.
+# Usage: stop.sh REX_COMMAND JOBS_BLOCK [HIDDEN_TERMINAL]
 cd "${0:A:h}" || exit 1
+rex=$1
+[[ -x $rex ]] || exit 1
+./restore.sh "$@"
 
 rex_started() {
   [[ -s .rex-started ]] || return 1
-  { read -r started; read -r rex } < .rex-started
-  [[ $started == $(docker inspect -f '{{.State.StartedAt}}' job-tracker 2>/dev/null) && -x $rex ]]
+  read -r started < .rex-started
+  [[ $started == $(docker inspect -f '{{.State.StartedAt}}' job-tracker 2>/dev/null) ]]
 }
 
 jobs_open() {

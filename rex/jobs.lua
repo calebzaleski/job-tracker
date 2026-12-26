@@ -6,7 +6,7 @@ local FIELDS = {
   { "date_applied", "Date applied" }, { "job_url", "Job link" }, { "company_url", "Company site" },
   { "location", "Location" }, { "pay", "Pay" }, { "contact", "Contact" }, { "notes", "Notes" },
 }
-local HELP = "↑↓ move  ⏎ edit  a add  p paste link  s status  o open job  c company site  d delete  / search  h finished"
+local HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  o open job  c company site  d delete  / search  h finished"
 
 local DIM, RED, AMBER, GREEN, PURPLE = "#8b95a5", "#f87171", "#fbbf24", "#34d399", "#a78bfa"
 local BLUE, PANEL, PICKED, INK = "#60a5fa", "#1b212a", "#2b3543", "#e6e9ee"
@@ -129,6 +129,29 @@ local function step_status(c, status, by)
   return c.statuses[1]
 end
 
+-- ---- Leaving
+
+-- Runs one of the project's scripts so that it outlives this block. Rex ends a block's programs when it closes, so
+-- the script gets a session of its own (setsid). It is told where the rex command is, which is the program that
+-- runs this file, and which terminal this block hides.
+local function launch(block, script, mode)
+  if not HERE then return end
+  rex.exec({ "/usr/bin/perl", "-MPOSIX", "-e", [[
+    my $rex = qx(/bin/ps -o comm= -p ${\getppid}); chomp $rex;
+    exit if fork; setsid();
+    open STDIN, "</dev/null"; open STDOUT, ">/dev/null"; open STDERR, ">/dev/null";
+    exec shift, $rex, @ARGV]], HERE .. "/" .. script, block.id, block.options.hides or "", mode or "" })
+end
+
+-- Puts the hidden terminal back in this block's place, and closes this block.
+local function quit(block)
+  local hidden = block.options.hides
+  if hidden and rex.session.move_block{ block_id = hidden, anchor_block_id = block.id } then
+    rex.session.focus_block{ block_id = hidden }
+  end
+  block:close()
+end
+
 -- ---- Keys
 
 -- `char` is what the key types: "N" where `key` is "shift+n".
@@ -208,6 +231,7 @@ local function list_key(block, key)
     c.finished = not c.finished
     arrange(c)
   elseif key == "r" then sync(block)
+  elseif key == "q" then quit(block)
   elseif not job then return
   elseif key == "up" or key == "k" or key == "down" or key == "j" then
     local by = (key == "up" or key == "k") and -1 or 1
@@ -320,18 +344,16 @@ end
 rex.block_type{
   name = "com.calebzaleski.jobs",
   title = "Jobs",
+  options = { hides = "string?" },
   create = function(block)
     local c = block.cache
     c.jobs, c.shown, c.statuses, c.search, c.at = {}, {}, {}, "", 1
+    if block.options.hides then launch(block, "restore.sh", "watch") end
     block:every(5, sync)
     block:after(0, function() sync(block) end)
   end,
-  close = function()
-    if not HERE then return end
-    -- Rex ends a block's programs when it closes, so stop.sh needs a session of its own (setsid).
-    rex.exec({ "/usr/bin/perl", "-MPOSIX", "-e",
-      'exit if fork; setsid(); open STDIN, "</dev/null"; open STDOUT, ">/dev/null"; open STDERR, ">/dev/null"; exec @ARGV',
-      HERE .. "/stop.sh" })
+  close = function(block)
+    launch(block, "stop.sh")
   end,
   key = function(block, event)
     local c = block.cache

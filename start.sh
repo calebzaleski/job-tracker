@@ -24,8 +24,7 @@ docker compose up -d || fail "The job tracker didn't start. The reason is above.
 for i in {1..30}; do
   curl -fs -m 2 -o /dev/null http://127.0.0.1:8010/api/statuses && {
     if [[ -z $was_on ]]; then
-      # When this run began, and where the rex command is: stop.sh runs without it on its PATH.
-      { docker inspect -f '{{.State.StartedAt}}' job-tracker; whence -p rex } > .rex-started
+      docker inspect -f '{{.State.StartedAt}}' job-tracker > .rex-started # when this run began
     fi
     exit 0
   }
