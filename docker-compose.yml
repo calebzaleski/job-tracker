@@ -1,0 +1,11 @@
+services:
+  job-tracker:
+    build: .
+    container_name: job-tracker
+    ports:
+      - "127.0.0.1:8010:8010" # only this Mac can reach it
+    environment:
+      - TZ=${TZ:-America/New_York} # decides when a deadline has passed
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
