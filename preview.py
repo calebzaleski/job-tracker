@@ -3,7 +3,9 @@ import html
 import json
 import re
 from html.parser import HTMLParser
-from urllib.request import Request, urlopen
+from http.client import HTTPConnection, HTTPSConnection
+from ipaddress import ip_address
+from urllib import request as web
 
 LIMIT = 3_000_000
 
@@ -38,7 +40,10 @@ class Page(HTMLParser):
 
 
 def clean(value):
-    return re.sub(r"\s+", " ", html.unescape(value)).strip()[:300] if isinstance(value, str) else ""
+    """One line of plain text. A leading = + - or @ would make a spreadsheet run it as a formula."""
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", " ", html.unescape(value)).lstrip(" =+-@").rstrip()[:300]
 
 
 def first(value):
@@ -94,9 +99,50 @@ def read_page(text):
     return {k: v for k, v in found.items() if v}
 
 
+def is_public(address):
+    ip = ip_address(address.split("%")[0])
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_global
+
+
+def check_peer(connection):
+    """Looks at the address really connected to, so a redirect or a DNS trick can't get around it."""
+    if not is_public(connection.sock.getpeername()[0]):
+        connection.close()
+        raise ValueError("that link leads to a private address")
+
+
+class PublicHTTP(HTTPConnection):
+    def connect(self):
+        super().connect()
+        check_peer(self)
+
+
+class PublicHTTPS(HTTPSConnection):
+    def connect(self):
+        super().connect()
+        check_peer(self)
+
+
+class OpenHTTP(web.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(PublicHTTP, req)
+
+
+class OpenHTTPS(web.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(PublicHTTPS, req, context=self._context)
+
+
+# Only http and https, and no proxy, which would hide the real address.
+opener = web.OpenerDirector()
+for handler in (OpenHTTP, OpenHTTPS, web.HTTPRedirectHandler, web.HTTPErrorProcessor,
+                web.HTTPDefaultErrorHandler, web.UnknownHandler):
+    opener.add_handler(handler())
+
+
 def preview(url):
-    request = Request(url, headers={"User-Agent": "Mozilla/5.0 (job-tracker)", "Accept": "text/html"})
-    with urlopen(request, timeout=10) as response:
+    request = web.Request(url, headers={"User-Agent": "Mozilla/5.0 (job-tracker)", "Accept": "text/html"})
+    with opener.open(request, timeout=10) as response:
         if "html" not in response.headers.get_content_type():
             raise ValueError("not a web page")
         charset = response.headers.get_content_charset() or "utf-8"

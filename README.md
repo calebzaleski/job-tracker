@@ -112,8 +112,14 @@ All the calls are listed at http://localhost:8010/docs.
 There is no login, so the app only answers on your own computer. Don't put it on the internet without adding a login
 in front of it. Git ignores the `data` folder, so your applications aren't committed.
 
+Paste link only reads public web pages. It refuses links that lead to your computer or home network.
+
 ## Tests
 
 ```sh
 python3 tests/test_store.py
 ```
+
+## License
+
+[MIT](LICENSE)

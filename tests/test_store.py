@@ -1,11 +1,14 @@
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from preview import read_page
+from preview import is_public, preview, read_page
 from store import Store, StoreError
 
 
@@ -71,6 +74,49 @@ class PreviewTest(unittest.TestCase):
 
     def test_plain_page(self):
         self.assertEqual(read_page("<title>Data Intern</title>"), {"role": "Data Intern"})
+
+    def test_formulas_are_defused(self):
+        self.assertEqual(read_page("<title> =HYPERLINK(1)</title>"), {"role": "HYPERLINK(1)"})
+        self.assertEqual(read_page("<title>&#61;@+-SUM(1)</title>"), {"role": "SUM(1)"})
+
+
+class PrivateAddressTest(unittest.TestCase):
+    def setUp(self):
+        hits = self.hits = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(302 if self.path == "/go" else 200)
+                self.send_header("Location", "/secret")
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(b"<title>Page</title>")
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+        threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def test_addresses(self):
+        for address in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254", "::1", "fe80::1%en0",
+                        "::ffff:192.168.1.1"):
+            self.assertFalse(is_public(address), address)
+        self.assertTrue(is_public("140.82.112.3"))
+
+    def test_private_link_is_never_requested(self):
+        with self.assertRaises(ValueError):
+            preview(self.url + "/secret")
+        self.assertEqual(self.hits, [])
+
+    def test_redirect_is_checked_too(self):
+        with patch("preview.is_public", side_effect=[True, False]), self.assertRaises(ValueError):
+            preview(self.url + "/go")
+        self.assertEqual(self.hits, ["/go"])
 
 
 if __name__ == "__main__":
