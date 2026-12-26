@@ -122,4 +122,6 @@ python3 tests/test_store.py
 
 ## License
 
-[MIT](LICENSE)
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE). It gives MIT-style permission to everyone except Anthropic, its affiliates,
+and their products and crawlers. Because it excludes a company, it counts as source-available, not open source.
+The license text comes from [the-shop/mitnc](https://github.com/the-shop/mitnc).
