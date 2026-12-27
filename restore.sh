@@ -32,6 +32,14 @@ find_session() {
 
 # ---------- Waiting for Jobs to close ----------
 
+# Only one copy should watch each Jobs block. Rex starts another each time it reloads Jobs, so stop the older ones.
+stop_older_copies() {
+  local process
+  for process in $(pgrep -f "restore\.sh .*$jobs $terminal watch\$"); do
+    [[ $process == $$ ]] || kill "$process" 2>/dev/null
+  done
+}
+
 wait_until_closed() {
   # Jobs opens just before the terminal is hidden, so give that a moment.
   for try in {1..10}; do
@@ -39,9 +47,11 @@ wait_until_closed() {
     sleep 0.2
   done
 
-  # Rex prints a line each time something changes. Look again after each one.
+  # Rex prints a line each time something changes. Look again after each one, except when a program only connected
+  # to Rex or left it. Looking does that too, so without this the script would keep waking itself up forever.
   terminal_is_hidden && jobs_is_open &&
     run_rex events -s "$session" --json | while read -r change; do
+      [[ $change == *'"type":"client_'* ]] && continue
       terminal_is_hidden && jobs_is_open || break
     done
 }
@@ -77,6 +87,7 @@ bring_back() {
 
 find_session || exit 0
 if [[ $mode == watch ]]; then
+  stop_older_copies
   wait_until_closed
 else
   wait_a_moment
