@@ -1,4 +1,4 @@
--- Draws the list, the form, and the two lines at the bottom.
+-- Draws the list, the form, and the message and commands at the bottom.
 
 local data = require("jobs_data")
 
@@ -146,7 +146,7 @@ local function draw_job(frame, line, job, columns, is_selected)
     columns.location and paint(" " .. fit(job.location, columns.location), color, background) or "")
 end
 
-local function draw_list(state, frame, width)
+local function draw_list(state, frame, width, help_height)
   draw_title(state, frame, width)
 
   local columns = column_widths(state, width)
@@ -155,7 +155,7 @@ local function draw_list(state, frame, width)
   if columns.location then header = header .. " " .. fit("Location", columns.location) end
   frame:print(2, 3, paint(fit(header, width), GRAY))
 
-  local shown = scroll(state, state.selected, #state.visible, frame.height - 6)
+  local shown = scroll(state, state.selected, #state.visible, frame.height - 5 - help_height)
   for row = 1, shown do
     local index = state.first_row + row
     draw_job(frame, 3 + row, state.visible[index], columns, index == state.selected)
@@ -191,12 +191,12 @@ local function draw_field(frame, line, field, value, is_selected, width)
     paint(fit(text, width - LABEL_WIDTH), text_color, background))
 end
 
-local function draw_form(state, frame, width)
+local function draw_form(state, frame, width, help_height)
   local form = state.form
   local title = form.id and "Edit job" or "Add job"
   frame:print(2, 1, paint(fit(title, width), GREEN, nil, true))
 
-  local shown = scroll(state, form.selected, #FIELDS, frame.height - 5)
+  local shown = scroll(state, form.selected, #FIELDS, frame.height - 4 - help_height)
   for row = 1, shown do
     local index = state.first_row + row
     local field = FIELDS[index]
@@ -204,11 +204,11 @@ local function draw_form(state, frame, width)
   end
 end
 
--- ---------- The bottom two lines ----------
+-- ---------- The bottom lines ----------
 
 -- Shows the search, link or fit box, or a message if there is one.
-local function draw_message(state, frame, width)
-  local line = frame.height - 1
+local function draw_message(state, frame, width, help_height)
+  local line = frame.height - help_height -- right above the commands
   if state.prompt then
     local label = PROMPT_LABELS[state.prompt.kind]
     local room = width - #label
@@ -223,11 +223,34 @@ local function draw_message(state, frame, width)
   end
 end
 
-local function draw_help(state, frame, width)
+-- Splits the commands into lines that fit the pane. A command is never split in half.
+local function help_lines(state, frame, width)
   local help = LIST_HELP
   if state.form then help = FORM_HELP end
   if state.prompt then help = PROMPT_HELP end
-  frame:print(2, frame.height, paint(fit(help, width), GRAY))
+
+  local lines = { "" }
+  for command in (help .. "  "):gmatch("(.-)  ") do -- two spaces come after each command
+    local line = lines[#lines]
+    local longer = line == "" and command or line .. "  " .. command
+    if rex.text.width(longer) <= width then
+      lines[#lines] = longer
+    else
+      table.insert(lines, command)
+    end
+  end
+
+  -- In a short pane, leave out the last lines so there's still room for three jobs.
+  local most_lines = math.max(1, frame.height - 8)
+  while #lines > most_lines do table.remove(lines) end
+  return lines
+end
+
+local function draw_help(lines, frame, width)
+  local first_line = frame.height - #lines
+  for i, text in ipairs(lines) do
+    frame:print(2, first_line + i, paint(fit(text, width), GRAY))
+  end
 end
 
 -- ---------- What Rex calls ----------
@@ -238,13 +261,14 @@ function draw.block(block, frame)
   local too_small = width < 20 or frame.height < 7
   if too_small then return end
 
+  local help = help_lines(state, frame, width)
   if state.form then
-    draw_form(state, frame, width)
+    draw_form(state, frame, width, #help)
   else
-    draw_list(state, frame, width)
+    draw_list(state, frame, width, #help)
   end
-  draw_message(state, frame, width)
-  draw_help(state, frame, width)
+  draw_message(state, frame, width, #help)
+  draw_help(help, frame, width)
 end
 
 return draw
