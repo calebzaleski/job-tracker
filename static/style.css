@@ -130,6 +130,33 @@ th {
   color: var(--dim);
 }
 
+/* The column names are buttons that sort the list. The arrow's space is always there, so nothing moves. */
+th button {
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+}
+
+th button::after {
+  content: '▲';
+  margin-left: 4px;
+  font-size: 10px;
+  visibility: hidden;
+}
+
+th[aria-sort] button {
+  color: var(--ink);
+}
+
+th[aria-sort] button::after {
+  visibility: visible;
+}
+
+th[aria-sort=descending] button::after {
+  content: '▼';
+}
+
 th, td {
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
@@ -269,6 +296,17 @@ label > * {
   margin-top: 4px;
   color: var(--ink);
   font-size: 15px;
+}
+
+/* A small menu with a box next to it */
+.switch {
+  display: flex;
+  gap: 8px;
+}
+
+.switch input {
+  flex: 1;
+  min-width: 0;
 }
 
 label > [hidden] {

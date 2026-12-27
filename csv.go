@@ -22,7 +22,7 @@ import (
 // columns are the ones the app uses. Any others you add are kept.
 var columns = []string{
 	"id", "company", "role", "type", "status", "fit", "deadline", "date_applied",
-	"job_url", "company_url", "location", "pay", "contact", "notes",
+	"job_url", "company_url", "location", "pay", "contact", "contact_email", "contact_phone", "notes",
 }
 
 // A Table is everything in the file.

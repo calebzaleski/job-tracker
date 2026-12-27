@@ -15,12 +15,14 @@ You can use it two ways, and both show the same jobs:
 
 ## What it does
 
-- Tracks company, role, type, status, fit, deadline, date applied, links, location, pay, contact and notes
+- Tracks company, role, type, status, fit, deadline, date applied, links, location, pay, contact (with an email and phone number) and notes
 - Puts the next deadline first, and shows how long is left, like `6 days` or `overdue`
 - Gives each job a fit score from 1 to 100, for how much you like it. When jobs tie, the better fit goes first
+- Remembers your companies, so you can pick one instead of typing it. All jobs at a company share one company site
 - Marks each one as a job, an internship, or a label of your own, like `Co-op`
 - Colors deadlines (red is missed, amber is within a week, green is later) and statuses
 - Fills in a job from a pasted link when the site allows it (you check it before saving)
+- Sorts by any column when you click its name. Click again to reverse it, and once more for the normal order
 - Has an API, so scripts and AI tools can add and update jobs
 - Rereads the CSV every time, so you can edit it by hand
 - Keeps the last 50 versions of the CSV in `data/backups`
@@ -74,11 +76,13 @@ The first start builds the app, so it takes longer. It builds again only when th
 | `p` | Paste a job link | `/` | Search |
 | `s` | Next status | `h` | Show or hide finished jobs |
 | `f` | Set the fit score | `r` | Refresh |
-| `t` | Switch the type | `q` | Quit, and get your terminal back |
+| `t` | Switch the type | `1` to `7` | Sort by a column, from left to right |
+| `q` | Quit, and get your terminal back | | |
 
 You can also click a job to pick it, and click it again to edit it.
 
-In the form, use `←` `→` to pick a status or a type. You can also type your own label as the type.
+In the form, use `←` `→` to pick a company, a status or a type, and to switch between the contact's email and phone.
+You can also type a new company, or your own label as the type.
 `enter` or `esc` saves. `cmd+delete` or `ctrl+delete` clears the box you are in.
 
 The list shows the location when the pane is at least 67 characters wide, and the type when it is at least 78 wide.
@@ -121,15 +125,16 @@ curl -X PATCH http://localhost:8010/api/jobs/JOB_ID -H 'Content-Type: applicatio
 
 | Call | Does |
 |---|---|
-| `GET /api/jobs` | Lists the jobs |
+| `GET /api/jobs` | Lists the jobs. Add `?sort=fit` to sort by a column, and `&reverse=true` to flip it |
 | `POST /api/jobs` | Adds a job. Only `company` is required |
 | `PATCH /api/jobs/{id}` | Changes the fields you send |
 | `DELETE /api/jobs/{id}` | Deletes a job |
 | `POST /api/preview` | Reads a job link, `{"url": "…"}`, and saves nothing |
 | `GET /api/statuses` | Lists the statuses |
 
-**Fields** (all are text): company, role, type, status, fit (1 to 100), deadline, date_applied, job_url, company_url, location, pay, contact, notes.
+**Fields** (all are text): company, role, type, status, fit (1 to 100), deadline, date_applied, job_url, company_url, location, pay, contact, contact_email, contact_phone, notes.
 Write dates like `2027-01-31`, and locations like `Boston, MA`. The type is `Job`, `Internship`, or any label you like.
+Changing `company_url` on one job changes it on every job at that company. Capital letters in the name don't matter.
 
 **Statuses:** Saved, Applying, Applied, Online test, Interview, Final round, Offer, Accepted, Rejected, No reply, Withdrawn.
 

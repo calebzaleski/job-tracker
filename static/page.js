@@ -13,6 +13,8 @@ const statusFilter = find('#filter');
 
 const editBox = find('#edit');
 const editForm = find('#edit form');
+const companyMenu = find('#company-menu');
+const contactMenu = find('#contact-menu');
 const typeMenu = find('#type-menu');
 const linkBox = find('#link');
 const linkForm = find('#link form');
@@ -21,6 +23,8 @@ const linkForm = find('#link form');
 
 let jobs = [];
 let statuses = [];
+let sortColumn = '';      // the column the list is sorted by, or '' for the normal order
+let sortReverse = false;
 let editingId = null;    // the job in the form, or null when adding a new one
 let valuesBefore = {};   // what the form said when it opened
 
@@ -51,7 +55,8 @@ async function askApp(method, path, data) {
 // Gets the jobs again and redraws the list.
 async function loadJobs() {
   try {
-    jobs = await askApp('GET', '/jobs');
+    const order = sortColumn ? `?sort=${sortColumn}&reverse=${sortReverse}` : '';
+    jobs = await askApp('GET', '/jobs' + order);
     errorMessage.hidden = true;
     drawList();
   } catch (error) {
@@ -87,13 +92,40 @@ function drawList() {
   emptyMessage.textContent = jobs.length > 0 ? 'No jobs match.' : 'No jobs yet. Add one, or paste a link.';
 }
 
+// The first click on a column name sorts by it, the second reverses it, and the third goes back to the normal order.
+function sortBy(column) {
+  if (column !== sortColumn) {
+    sortColumn = column;
+    sortReverse = false;
+  } else if (!sortReverse) {
+    sortReverse = true;
+  } else {
+    sortColumn = '';
+    sortReverse = false;
+  }
+  showSortArrow();
+  loadJobs();
+}
+
+function showSortArrow() {
+  for (const button of table.querySelectorAll('th button')) {
+    const heading = button.parentElement;
+    if (button.dataset.column === sortColumn) {
+      const isDescending = (sortColumn === 'fit') !== sortReverse; // fit starts with the highest
+      heading.ariaSort = isDescending ? 'descending' : 'ascending';
+    } else {
+      heading.removeAttribute('aria-sort');
+    }
+  }
+}
+
 // Says if a job fits the search box and the status filter.
 function matchesSearch(job) {
   const filter = statusFilter.value;
   if (filter === 'open' && job.closed) return false;
   if (filter !== '' && filter !== 'open' && job.status !== filter) return false;
 
-  const text = [job.company, job.role, job.type, job.location, job.contact, job.notes].join(' ').toLowerCase();
+  const text = [job.company, job.role, job.type, job.location, job.contact, job.contact_email, job.contact_phone, job.notes].join(' ').toLowerCase();
   return text.includes(searchBox.value.toLowerCase());
 }
 
@@ -252,7 +284,9 @@ function openForm(job, id = null, note = '') {
   for (const box of editForm.elements) {
     if (box.name && job[box.name]) box.value = job[box.name];
   }
+  fillCompanyMenu(job.company || '');
   showType(job.type || '');
+  showContact(job.contact_phone && !job.contact_email ? 'Phone' : 'Email');
   valuesBefore = formValues();
 
   find('h2', editForm).textContent = id ? 'Edit job' : 'Add job';
@@ -262,6 +296,68 @@ function openForm(job, id = null, note = '') {
   find('.problem', editForm).textContent = '';
   editBox.showModal();
 }
+
+const NEW_COMPANY = 'New company';
+let siteBefore = ''; // the site to go back to if you pick a known company, then change your mind
+let filledSite = null; // the site that a known company filled in, or null
+
+// Finds the other jobs at a company. Capital letters don't matter.
+function otherJobsAt(company) {
+  const name = company.trim().toLowerCase();
+  return jobs.filter((job) => job.id !== editingId && job.company.trim().toLowerCase() === name);
+}
+
+// Puts every company in your list in the menu, then "New company".
+function fillCompanyMenu(current) {
+  const names = [];
+  for (const job of jobs) {
+    const isListed = names.some((name) => name.toLowerCase() === job.company.toLowerCase());
+    if (job.company && !isListed) names.push(job.company);
+  }
+  names.sort((a, b) => a.localeCompare(b));
+
+  companyMenu.replaceChildren(new Option('Pick a company', ''));
+  for (const name of names) companyMenu.append(new Option(name));
+  companyMenu.append(new Option(NEW_COMPANY));
+
+  const isInMenu = names.includes(current);
+  const isFirstJob = names.length === 0;
+  companyMenu.value = isInMenu ? current : (current || isFirstJob ? NEW_COMPANY : '');
+  editForm.company.value = current;
+  editForm.company.hidden = companyMenu.value !== NEW_COMPANY;
+  filledSite = null;
+}
+
+function chosenCompany() {
+  return companyMenu.value === NEW_COMPANY ? editForm.company.value : companyMenu.value;
+}
+
+// A company already in your list fills in its site. Any other name puts back the site from before.
+function fillCompanySite() {
+  const siteBox = editForm.company_url;
+  if (siteBox.value !== filledSite) siteBefore = siteBox.value; // you typed this one
+
+  const others = otherJobsAt(chosenCompany());
+  if (others.length > 0) {
+    filledSite = others.find((job) => job.company_url)?.company_url || '';
+    siteBox.value = filledSite;
+  } else {
+    siteBox.value = siteBefore;
+    filledSite = null;
+  }
+}
+
+companyMenu.onchange = () => {
+  const isNew = companyMenu.value === NEW_COMPANY;
+  editForm.company.hidden = !isNew;
+  if (isNew) {
+    editForm.company.select(); // typing replaces the old name
+  } else {
+    editForm.company.value = companyMenu.value;
+  }
+  fillCompanySite();
+};
+editForm.company.oninput = fillCompanySite;
 
 // Sets the type menu. A label of your own is under Other, in the box below the menu.
 function showType(type) {
@@ -276,8 +372,18 @@ typeMenu.onchange = () => {
   if (typeMenu.value === 'Other') editForm.type.focus();
 };
 
+// Shows the box for the email or the phone number. The other one keeps what is in it.
+function showContact(kind) {
+  contactMenu.value = kind;
+  editForm.contact_email.hidden = kind !== 'Email';
+  editForm.contact_phone.hidden = kind !== 'Phone';
+}
+
+contactMenu.onchange = () => showContact(contactMenu.value);
+
 function formValues() {
   const values = Object.fromEntries(new FormData(editForm));
+  values.company = chosenCompany();
   const ownLabel = values.type.trim();
   values.type = ownLabel || typeMenu.value; // Other without a label is saved as "Other"
   return values;
@@ -358,6 +464,10 @@ find('#paste').onclick = () => {
 
 for (const button of document.querySelectorAll('.cancel')) {
   button.onclick = () => button.closest('dialog').close();
+}
+
+for (const button of table.querySelectorAll('th button')) {
+  button.onclick = () => sortBy(button.dataset.column);
 }
 
 searchBox.oninput = drawList;

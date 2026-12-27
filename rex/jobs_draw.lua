@@ -5,7 +5,7 @@ local data = require("jobs_data")
 local draw = {}
 local FIELDS = data.FIELDS
 
-local LIST_HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  f fit  t type  o open job  c company site  d delete  / search  h finished"
+local LIST_HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  f fit  t type  o open job  c company site  d delete  / search  h finished  1-7 sort"
 local FORM_HELP = "↑↓ field  type to change  ←→ pick  ⏎ or esc save"
 local FAILED_HELP = "not saved yet  fix it, or esc again to close"
 local PROMPT_HELP = "⏎ done  esc cancel"
@@ -54,6 +54,31 @@ local function fit(text, width)
   end
   local spaces = width - rex.text.width(text)
   return text .. (" "):rep(spaces)
+end
+
+-- Splits text into lines that fit, breaking between words. A word that is too long, such as a link, is cut.
+local function wrap(text, width)
+  local lines = {}
+  text = text:gsub("\r", "")
+  for paragraph in (text .. "\n"):gmatch("(.-)\n") do
+    local line = ""
+    for word in paragraph:gmatch("%S+") do
+      local longer = line == "" and word or line .. " " .. word
+      if rex.text.width(longer) <= width then
+        line = longer
+      else
+        if line ~= "" then table.insert(lines, line) end
+        while rex.text.width(word) > width do
+          local start = rex.text.truncate(word, width)
+          table.insert(lines, start)
+          word = word:sub(#start + 1)
+        end
+        line = word
+      end
+    end
+    table.insert(lines, line)
+  end
+  return lines
 end
 
 -- Cuts text from the front, so the end where you are typing stays in view.
@@ -109,13 +134,15 @@ local function type_color(job)
 end
 
 -- The top line, like "Jobs  3 open, search: intern".
-local function draw_title(state, frame, width)
+local function draw_title(state, frame, width, columns)
   local open_count = 0
   for _, job in ipairs(state.jobs) do
     if not job.closed then open_count = open_count + 1 end
   end
   local summary = open_count .. " open"
   if state.show_closed then summary = summary .. ", showing finished" end
+  local sorts_hidden_column = state.sort_column and not columns[state.sort_column]
+  if sorts_hidden_column then summary = summary .. ", sorted by " .. state.sort_column end
   if state.search ~= "" then summary = summary .. ", search: " .. state.search end
   frame:print(2, 1, paint("Jobs  ", GREEN, nil, true), paint(fit(summary, width - 6), GRAY))
 end
@@ -161,15 +188,31 @@ local function draw_job(frame, line, job, columns, is_selected)
     columns.location and paint(" " .. fit(job.location, columns.location), color, background) or "")
 end
 
-local function draw_list(state, frame, width, help_height)
-  draw_title(state, frame, width)
+-- Draws the column names. The one the list is sorted by has an arrow.
+local function draw_headings(state, frame, columns)
+  state.heading_spots = {}
+  local left = 2
+  for _, column in ipairs(data.COLUMNS) do
+    local width = columns[column]
+    if width then
+      local name = column:sub(1, 1):upper() .. column:sub(2)
+      local text, color = fit(name, width), GRAY
+      if column == state.sort_column then
+        local is_descending = (column == "fit") ~= state.sort_reverse -- fit starts with the highest
+        text = rex.text.truncate(name, width) .. (is_descending and "▼" or "▲") -- the arrow can use the space after it
+        color = WHITE
+      end
+      frame:print(left, 3, paint(text, color))
+      table.insert(state.heading_spots, { column = column, left = left, right = left + width })
+      left = left + width + 1
+    end
+  end
+end
 
+local function draw_list(state, frame, width, help_height)
   local columns = column_widths(state, width)
-  local header = fit("Company", columns.company) .. " " .. fit("Role", columns.role) .. " "
-    .. fit("Deadline", columns.deadline) .. " " .. fit("Status", columns.status) .. " " .. fit("Fit", columns.fit)
-  if columns.type then header = header .. " " .. fit("Type", columns.type) end
-  if columns.location then header = header .. " " .. fit("Location", columns.location) end
-  frame:print(2, 3, paint(fit(header, width), GRAY))
+  draw_title(state, frame, width, columns)
+  draw_headings(state, frame, columns)
 
   local shown = scroll(state, state.selected, #state.visible, frame.height - 5 - help_height)
   for row = 1, shown do
@@ -197,7 +240,18 @@ local function describe_type_field(form)
   return value .. "█"
 end
 
-local function draw_field(frame, line, field, form, is_selected, width)
+-- Returns what the company field says while it's picked.
+local function describe_company_field(form, has_companies)
+  local value = form.values.company
+  if form.is_company_picked then return "‹ " .. value .. " ›" end
+  if value == "" and has_companies then return "‹ pick or type one ›" end
+  return value .. "█"
+end
+
+local function draw_field(frame, line, row, form, is_selected, width, has_companies)
+  local field = data.shown_field(form, row)
+  local label = " " .. field.label
+  if is_selected and FIELDS[row].switch then label = "‹ " .. field.label .. " ›" end
   local value = form.values[field.name]
   local label_color, text_color, background = GRAY, WHITE, FIELD_BACKGROUND
   local text = value:gsub("%c+", " ")
@@ -209,6 +263,8 @@ local function draw_field(frame, line, field, form, is_selected, width)
       text = "‹ " .. text .. " ›"
     elseif field.name == "type" then
       text = describe_type_field(form)
+    elseif field.name == "company" then
+      text = describe_company_field(form, has_companies)
     else
       text = text .. "█"
     end
@@ -219,8 +275,17 @@ local function draw_field(frame, line, field, form, is_selected, width)
   end
 
   frame:print(2, line,
-    paint(fit(" " .. field.label, LABEL_WIDTH), label_color, background),
+    paint(fit(label, LABEL_WIDTH), label_color, background),
     paint(fit(text, width - LABEL_WIDTH), text_color, background))
+end
+
+-- Draws one line of the notes. The label is next to the first line you can see.
+local function draw_notes_line(frame, line, text, has_label, is_selected, width)
+  local label = has_label and " Notes" or ""
+  local background = is_selected and SELECTED_BACKGROUND or FIELD_BACKGROUND
+  frame:print(2, line,
+    paint(fit(label, LABEL_WIDTH), is_selected and GREEN or GRAY, background),
+    paint(fit(text, width - LABEL_WIDTH), WHITE, background))
 end
 
 local function draw_form(state, frame, width, help_height)
@@ -228,11 +293,25 @@ local function draw_form(state, frame, width, help_height)
   local title = form.id and "Edit job" or "Add job"
   frame:print(2, 1, paint(fit(title, width), GREEN, nil, true))
 
-  local shown = scroll(state, form.selected, #FIELDS, frame.height - 4 - help_height)
+  -- Each field takes one row, except the notes. They come last and take as many as they need.
+  local notes_index = #FIELDS
+  local notes_selected = form.selected == notes_index
+  local notes = wrap(form.values.notes .. (notes_selected and "█" or ""), width - LABEL_WIDTH)
+  local total = notes_index - 1 + #notes
+  state.form_rows = total
+
+  local selected_row = notes_selected and total or form.selected -- the end of the notes is where you type
+  local shown = scroll(state, selected_row, total, frame.height - 4 - help_height)
   for row = 1, shown do
     local index = state.first_row + row
-    local field = FIELDS[index]
-    draw_field(frame, 2 + row, field, form, index == form.selected, width)
+    if index >= notes_index then
+      local text = notes[index - notes_index + 1]
+      local has_more_below = row == shown and index < total
+      if has_more_below then text = fit(text, width - LABEL_WIDTH - 2) .. " …" end
+      draw_notes_line(frame, 2 + row, text, row == 1 or index == notes_index, notes_selected, width)
+    else
+      draw_field(frame, 2 + row, index, form, index == form.selected, width, #state.jobs > 0)
+    end
   end
 end
 

@@ -76,6 +76,52 @@ func TestHandEditsSurvive(t *testing.T) {
 	}
 }
 
+func TestCompanyIsShared(t *testing.T) {
+	useFile(t, "id,company,company_url,status\nn1,NASA,https://old.gov,Saved\nn2,NASA,https://other.gov,Rejected\ns1,SpaceX,https://x.com,Saved\n")
+	check := func(step, id, company, site string) {
+		t.Helper()
+		jobs, err := listJobs()
+		must(t, err)
+		for _, job := range jobs {
+			if job["id"] == id && (job["company"] != company || job["company_url"] != site) {
+				t.Errorf("%s: %s = %s, %s", step, id, job["company"], job["company_url"])
+			}
+		}
+	}
+	change := func(id string, values Job) {
+		t.Helper()
+		_, err := changeJob(id, values)
+		must(t, err)
+	}
+
+	change("n1", Job{"status": "Applied"})
+	check("another change leaves sites alone", "n2", "NASA", "https://other.gov")
+	change("n1", Job{"company_url": "https://nasa.gov"})
+	check("a new site is shared", "n2", "NASA", "https://nasa.gov")
+	check("other companies keep theirs", "s1", "SpaceX", "https://x.com")
+
+	added, err := addJob(Job{"company": "nasa"})
+	must(t, err)
+	check("a new job gets the name and site", added["id"], "NASA", "https://nasa.gov")
+	change(added["id"], Job{"company": "spacex"})
+	check("moving takes the new company's site", added["id"], "SpaceX", "https://x.com")
+	check("moving leaves the old company alone", "n1", "NASA", "https://nasa.gov")
+	change(added["id"], Job{"company": "Blue Origin"})
+	check("a new name keeps the site", added["id"], "Blue Origin", "https://x.com")
+	check("a new name is only for that job", "s1", "SpaceX", "https://x.com")
+
+	change("n2", Job{"company": "Nasa"})
+	check("new capital letters are shared", "n1", "Nasa", "https://nasa.gov")
+	change("n2", Job{"company_url": ""})
+	check("clearing is shared", "n1", "Nasa", "")
+
+	details := Job{"company": "SPACEX", "company_url": "https://ads.com"}
+	useKnownCompany(details)
+	if details["company"] != "SpaceX" || details["company_url"] != "https://x.com" {
+		t.Errorf("details = %v", details)
+	}
+}
+
 func TestTypeInTheFile(t *testing.T) {
 	useFile(t, "company,type\nAcme,JOB\nGlobex,Research fellow\nZed,\n")
 	jobs := jobsByCompany(t)
@@ -166,6 +212,41 @@ func TestBetterFitGoesFirst(t *testing.T) {
 	}
 }
 
+func TestSortByColumn(t *testing.T) {
+	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format(time.DateOnly) }
+	useFile(t, "company,status,fit,deadline,type\n"+
+		"beta,Applied,9,"+day(9)+",Job\n"+
+		"Alpha,Saved,100,"+day(-2)+",\n"+
+		"Gamma,Offer,,,Internship\n"+
+		"Delta,Applied,40,"+day(-3)+",co-op\n"+
+		"Closed,Rejected,99,"+day(1)+",Aaa\n")
+	for _, c := range []struct{ column, order, reversed string }{
+		{"company", "Alpha beta Delta Gamma Closed", "Gamma Delta beta Alpha Closed"},
+		{"fit", "Alpha Delta beta Gamma Closed", "beta Delta Alpha Gamma Closed"},
+		{"deadline", "Alpha beta Delta Gamma Closed", "beta Alpha Delta Gamma Closed"},
+		{"status", "Alpha beta Delta Gamma Closed", "Gamma beta Delta Alpha Closed"},
+		{"type", "Delta Gamma beta Alpha Closed", "beta Gamma Delta Alpha Closed"},
+		{"location", "Alpha beta Delta Gamma Closed", "Alpha beta Delta Gamma Closed"}, // all empty, so nothing moves
+	} {
+		for _, reverse := range []bool{false, true} {
+			jobs, err := listJobs()
+			must(t, err)
+			sortJobsBy(jobs, c.column, reverse)
+			var order []string
+			for _, job := range jobs {
+				order = append(order, job["company"])
+			}
+			want := c.order
+			if reverse {
+				want = c.reversed
+			}
+			if got := strings.Join(order, " "); got != want {
+				t.Errorf("%s, reverse %v = %s", c.column, reverse, got)
+			}
+		}
+	}
+}
+
 func TestAPI(t *testing.T) {
 	useFile(t, "")
 	server := newServer()
@@ -177,6 +258,8 @@ func TestAPI(t *testing.T) {
 		{"GET", "/api/jobs", "", "", "", 200, "[]"},
 		{"POST", "/api/jobs", `{"company":" Acme ","status":"applying","deadline":"1/5/2027"}`, "", "", 201, `"deadline":"2027-01-05"`},
 		{"GET", "/api/jobs", "", "", "", 200, `"company":"Acme"`},
+		{"GET", "/api/jobs?sort=fit&reverse=true", "", "", "", 200, `"company":"Acme"`},
+		{"GET", "/api/jobs?sort=nope", "", "", "", 422, "sort must be one of"},
 		{"POST", "/api/jobs", `{"role":"x"}`, "", "", 422, "company can't be empty"},
 		{"POST", "/api/jobs", `{"company":"x","deadline":"soon"}`, "", "", 422, "dates look like"},
 		{"POST", "/api/jobs", `{"company":"x","status":"hm"}`, "", "", 422, "status must be"},
@@ -195,6 +278,9 @@ func TestAPI(t *testing.T) {
 		{"POST", "/api/jobs", `{"company":"x","type":" internship "}`, "", "", 201, `"type":"Internship"`},
 		{"POST", "/api/jobs", `{"company":"x","type":"Co-op"}`, "", "", 201, `"type":"Co-op"`},
 		{"POST", "/api/jobs", `{"company":"x","type":""}`, "", "", 201, `"type":""`},
+		{"POST", "/api/jobs", `{"company":"x","contact_email":"a.1@osu.edu","contact_phone":"(614) 555-0123 x4"}`, "", "", 201, `"contact_phone":"(614) 555-0123 x4"`},
+		{"POST", "/api/jobs", `{"company":"x","contact_email":""}`, "", "", 201, `"contact_email":""`},
+		{"POST", "/api/jobs", `{"company":"x","contact_email":"614-555-0123"}`, "", "", 422, "isn't an email"},
 		{"POST", "/api/jobs", `{"company":"x","id":"1"}`, "", "", 422, "no field named"},
 		{"POST", "/api/jobs", `{"company":1}`, "", "", 422, "must be text"},
 		{"PATCH", "/api/jobs/nope", `{"role":"x"}`, "", "", 404, "No job"},

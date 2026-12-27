@@ -30,7 +30,17 @@
   <div class="wrap">
     <table hidden>
       <thead>
-        <tr><th>Company</th><th>Role</th><th>Deadline</th><th>Status</th><th>Fit</th><th>Type</th><th>Location</th><th>Links</th><th></th></tr>
+        <tr>
+          <th><button data-column="company">Company</button></th>
+          <th><button data-column="role">Role</button></th>
+          <th><button data-column="deadline">Deadline</button></th>
+          <th><button data-column="status">Status</button></th>
+          <th><button data-column="fit">Fit</button></th>
+          <th><button data-column="type">Type</button></th>
+          <th><button data-column="location">Location</button></th>
+          <th>Links</th>
+          <th></th>
+        </tr>
       </thead>
       <tbody></tbody>
     </table>
@@ -43,7 +53,10 @@
   <h2></h2>
   <p class="note" hidden></p>
   <div class="grid">
-    <label>Company<input name="company" required></label>
+    <label>Company
+      <select id="company-menu" required></select>
+      <input name="company" placeholder="Company name" aria-label="New company name" hidden>
+    </label>
     <label>Role<input name="role"></label>
     <label>Type
       <select id="type-menu">
@@ -61,8 +74,18 @@
     <label>Location<input name="location" placeholder="City, State"></label>
     <label>Pay<input name="pay"></label>
     <label class="wide">Job link<input name="job_url" inputmode="url" placeholder="https://"></label>
-    <label class="wide">Company site<input name="company_url" inputmode="url" placeholder="https://"></label>
+    <label class="wide">Company site (the same for all jobs at this company)<input name="company_url" inputmode="url" placeholder="https://"></label>
     <label class="wide">Contact<input name="contact"></label>
+    <label class="wide">Contact's email or phone
+      <span class="switch">
+        <select id="contact-menu">
+          <option>Email</option>
+          <option>Phone</option>
+        </select>
+        <input name="contact_email" inputmode="email" placeholder="name@school.edu" aria-label="Contact's email">
+        <input name="contact_phone" type="tel" aria-label="Contact's phone number" hidden>
+      </span>
+    </label>
     <label class="wide">Notes<textarea name="notes" rows="4"></textarea></label>
   </div>
   <p class="problem late" role="alert"></p>

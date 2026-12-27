@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +57,10 @@ func addJob(values Job) (Job, error) {
 		job[column] = value
 	}
 	table.jobs = append(table.jobs, job)
+
+	// An empty site just means it wasn't filled in, so the company's own site is used.
+	hasNewSite := job["company_url"] != ""
+	shareCompany(table.jobs, job, "", hasNewSite)
 	return job, saveTable(table)
 }
 
@@ -70,9 +75,12 @@ func changeJob(id string, values Job) (Job, error) {
 
 	for _, job := range table.jobs {
 		if job["id"] == id {
+			oldCompany := job["company"]
 			for column, value := range values {
 				job[column] = value
 			}
+			_, hasNewSite := values["company_url"] // it may be empty, which clears the site
+			shareCompany(table.jobs, job, oldCompany, hasNewSite)
 			return job, saveTable(table)
 		}
 	}
@@ -100,6 +108,76 @@ func deleteJob(id string) error {
 	}
 	table.jobs = kept
 	return saveTable(table)
+}
+
+// ---------- Companies ----------
+
+// shareCompany keeps a company's name and site the same on all of its jobs, after one job was added or changed.
+func shareCompany(jobs []Job, job Job, oldCompany string, hasNewSite bool) {
+	others := otherJobsAtCompany(jobs, job)
+	if len(others) == 0 {
+		return
+	}
+
+	if !sameName(oldCompany, job["company"]) {
+		// The job just joined this company, so it gets the company's spelling and site.
+		job["company"] = others[0]["company"]
+		if !hasNewSite {
+			job["company_url"] = findSite(others)
+		}
+	}
+
+	for _, other := range others {
+		if oldCompany != job["company"] {
+			other["company"] = job["company"] // such as Nasa to NASA
+		}
+		if hasNewSite {
+			other["company_url"] = job["company_url"]
+		}
+	}
+}
+
+// useKnownCompany gives details from a pasted link the spelling and site the company already has in your list.
+func useKnownCompany(details Job) {
+	jobs, err := listJobs()
+	if err != nil {
+		return // the list itself shows what is wrong with the file
+	}
+	others := otherJobsAtCompany(jobs, details)
+	if len(others) == 0 {
+		return
+	}
+	details["company"] = others[0]["company"]
+	site := findSite(others)
+	if site != "" {
+		details["company_url"] = site
+	}
+}
+
+func otherJobsAtCompany(jobs []Job, job Job) []Job {
+	var others []Job
+	for _, other := range jobs {
+		if other["id"] != job["id"] && sameName(other["company"], job["company"]) {
+			others = append(others, other)
+		}
+	}
+	return others
+}
+
+// sameName compares two company names without caring about capital letters. Two empty names don't match.
+func sameName(a, b string) bool {
+	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+	return a != "" && strings.EqualFold(a, b)
+}
+
+// findSite returns the first company site in these jobs, or "" if none has one.
+func findSite(jobs []Job) string {
+	for _, job := range jobs {
+		if job["company_url"] != "" {
+			return job["company_url"]
+		}
+	}
+	return ""
 }
 
 // ---------- Deadlines ----------
@@ -178,6 +256,55 @@ func sortGroup(job Job) int {
 		return groupDue
 	}
 	return groupNothingDue
+}
+
+// sortableColumns are the ones you can sort the list by.
+var sortableColumns = []string{"company", "role", "deadline", "status", "fit", "type", "location"}
+
+// sortJobsBy sorts by one column. Jobs without a value go last, and closed jobs go after those, even in reverse.
+// Jobs that tie stay in the order they were in.
+func sortJobsBy(jobs []Job, column string, reverse bool) {
+	sort.SliceStable(jobs, func(i, j int) bool {
+		a, b := jobs[i], jobs[j]
+		if isClosed(a) != isClosed(b) {
+			return isClosed(b)
+		}
+		numberA, textA, hasValueA := sortValue(a, column)
+		numberB, textB, hasValueB := sortValue(b, column)
+		if hasValueA != hasValueB {
+			return hasValueA
+		}
+		if !hasValueA || (numberA == numberB && textA == textB) {
+			return false // both are empty, or they tie
+		}
+
+		aIsFirst := textA < textB
+		if numberA != numberB {
+			aIsFirst = numberA < numberB
+		}
+		if reverse {
+			return !aIsFirst
+		}
+		return aIsFirst
+	})
+}
+
+// sortValue returns what to compare for a column, which is either a number or text. The smallest goes first.
+func sortValue(job Job, column string) (number int, text string, hasValue bool) {
+	switch column {
+	case "deadline":
+		// A deadline that passed after you applied no longer matters, so it counts as empty.
+		days, _ := daysLeft(job)
+		return days, "", sortGroup(job) == groupDue
+	case "status":
+		place := slices.Index(statuses, job["status"])
+		return place, "", place >= 0
+	case "fit":
+		score, valid := readFit(job["fit"])
+		return -score, "", valid // the highest score goes first
+	}
+	text = strings.ToLower(strings.TrimSpace(job[column]))
+	return 0, text, text != ""
 }
 
 // ---------- Small helpers ----------

@@ -5,6 +5,7 @@ local pane = require("jobs_pane")
 
 local keys = {}
 local FIELDS = data.FIELDS
+local HEADING_LINE = 3 -- the line with the column names
 
 local function is_escape(key)
   return key == "esc" or key == "escape"
@@ -39,12 +40,13 @@ end
 -- Opens the form. Without an id, saving it adds a new job.
 local function open_form(state, job, id, message)
   local form = { id = id, values = {}, before = {}, selected = 1 }
-  for _, field in ipairs(FIELDS) do
+  for _, field in ipairs(data.SAVED_FIELDS) do
     local value = job[field.name] or ""
     form.values[field.name] = value
     form.before[field.name] = value
   end
   if form.values.status == "" then form.values.status = "Saved" end
+  form.is_switched = form.values.contact_email == "" and form.values.contact_phone ~= "" -- only a phone number
   state.form = form
   state.message = message
 end
@@ -56,7 +58,7 @@ end
 -- Sends only the values that changed.
 local function save_edited_job(block, form)
   local changed = {}
-  for _, field in ipairs(FIELDS) do
+  for _, field in ipairs(data.SAVED_FIELDS) do
     local value = form.values[field.name]
     if value ~= form.before[field.name] then changed[field.name] = value end
   end
@@ -75,7 +77,7 @@ end
 -- Says if this is a new job with nothing filled in yet. The status doesn't count, because it starts as Saved.
 local function is_empty_form(form)
   if form.id then return false end
-  for _, field in ipairs(FIELDS) do
+  for _, field in ipairs(data.SAVED_FIELDS) do
     if field.name ~= "status" and form.values[field.name] ~= "" then return false end
   end
   return true
@@ -99,6 +101,7 @@ local function select_field(form, index)
   if index < 1 then index = #FIELDS end
   form.selected = index
   form.is_typing_type = false
+  form.is_company_picked = false
 end
 
 -- Before you type your own type, this clears a picked one, so typing over "Job" doesn't give "JobCo-op".
@@ -119,10 +122,34 @@ local function press_in_type(form, key, letter)
   end
 end
 
+-- Changes the company in the form. A company already in your list fills in its site, and any other name puts back
+-- the site from before.
+local function set_company(state, form, company)
+  local values = form.values
+  values.company = company
+  if values.company_url ~= form.filled_site then form.site_before = values.company_url end -- you typed this one
+
+  form.filled_site = data.company_site(state, company, form.id)
+  values.company_url = form.filled_site or form.site_before
+end
+
+local function press_in_company(state, form, key, letter)
+  if key == "right" or key == "left" then
+    local companies = data.companies(state)
+    set_company(state, form, data.next_choice(companies, form.values.company, key == "right" and 1 or -1))
+    form.is_company_picked = #companies > 0
+  elseif key == "backspace" or is_clear(key) or type_into("", key, letter) ~= "" then
+    local old_text = form.is_company_picked and "" or form.values.company -- typing replaces a picked company
+    form.is_company_picked = false
+    set_company(state, form, type_into(old_text, key, letter))
+  end
+end
+
 local function press_in_form(block, key, letter)
   local state = block.cache
   local form = state.form
-  local field = FIELDS[form.selected].name
+  local field = data.shown_field(form, form.selected).name
+  local has_switch = FIELDS[form.selected].switch ~= nil
   local esc_failed = form.esc_failed
   form.esc_failed = false -- any other key means you are still editing
 
@@ -140,6 +167,10 @@ local function press_in_form(block, key, letter)
     elseif key == "left" then
       form.values.status = data.next_choice(state.statuses, form.values.status, -1)
     end
+  elseif has_switch and (key == "left" or key == "right") then
+    form.is_switched = not form.is_switched
+  elseif field == "company" then
+    press_in_company(state, form, key, letter)
   elseif field == "type" then
     press_in_type(form, key, letter)
   else
@@ -238,6 +269,11 @@ local LIST_KEYS = {
   end,
 }
 
+-- 1 to 7 sort by a column.
+for number, column in ipairs(data.COLUMNS) do
+  LIST_KEYS[tostring(number)] = function(block) data.sort_by(block, column) end
+end
+
 -- Keys that do something to the picked job.
 local JOB_KEYS = {
   up = function(block, state) select_job(state, state.selected - 1) end,
@@ -314,13 +350,22 @@ function keys.click(block, event)
   local is_click = event.kind == "press" and event.button == "left"
   if not is_click or state.prompt or state.deleting_id then return end
 
-  local lines_above = state.form and 2 or 3
+  if not state.form and event.y == HEADING_LINE then
+    for _, spot in ipairs(state.heading_spots or {}) do
+      if event.x >= spot.left and event.x <= spot.right then data.sort_by(block, spot.column) end
+    end
+    return
+  end
+
+  local lines_above = state.form and 2 or HEADING_LINE
   local row = event.y - lines_above
   if row < 1 or row > (state.row_count or 0) then return end
   local index = state.first_row + row
 
   if state.form then
-    if FIELDS[index] then select_field(state.form, index) end
+    if index <= state.form_rows then
+      select_field(state.form, math.min(index, #FIELDS)) -- the notes are last, and can take several rows
+    end
   elseif state.visible[index] then
     local job = state.visible[index]
     if index == state.selected then open_form(state, job, job.id) end
@@ -341,10 +386,14 @@ function keys.paste(block, event)
     state.prompt.text = old_text .. text
     update_search(state)
   elseif state.form then
-    local field = FIELDS[state.form.selected].name
+    local field = data.shown_field(state.form, state.form.selected).name
     state.form.esc_failed = false
     if field == "type" then start_typing_type(state.form) end
-    if field == "job_url" or field == "company_url" then
+    if field == "company" then
+      local old_text = state.form.is_company_picked and "" or state.form.values.company
+      state.form.is_company_picked = false
+      set_company(state, state.form, old_text .. text)
+    elseif field == "job_url" or field == "company_url" then
       state.form.values[field] = text -- a pasted link replaces the old one
     elseif field ~= "status" then
       state.form.values[field] = state.form.values[field] .. text

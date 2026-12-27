@@ -47,12 +47,22 @@ func handleStatuses(w http.ResponseWriter, r *http.Request) {
 	sendJSON(w, 200, statuses)
 }
 
-// GET /api/jobs: every job, in the order to show them.
+// GET /api/jobs: every job, in the order to show them. Add ?sort=fit to sort by a column, and &reverse=true to flip it.
 func handleList(w http.ResponseWriter, r *http.Request) {
+	column := r.URL.Query().Get("sort")
+	reverse := r.URL.Query().Get("reverse") == "true"
+	if column != "" && !slices.Contains(sortableColumns, column) {
+		sendProblem(w, 422, errors.New("sort must be one of: "+strings.Join(sortableColumns, ", ")))
+		return
+	}
+
 	jobs, err := listJobs()
 	if err != nil {
 		sendFileProblem(w, err)
 		return
+	}
+	if column != "" {
+		sortJobsBy(jobs, column, reverse)
 	}
 
 	list := []map[string]any{}
@@ -131,6 +141,7 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 		job = Job{}
 		note = "Couldn't read that page, so fill in the details yourself."
 	}
+	useKnownCompany(job)
 	job["job_url"] = link
 	sendJSON(w, 200, map[string]any{"job": job, "note": note})
 }
@@ -206,6 +217,11 @@ func checkValue(column, value string) (string, error) {
 			return "", errors.New("dates look like 2027-01-31")
 		}
 		return date, nil
+
+	case "contact_email":
+		if value != "" && (!strings.Contains(value, "@") || strings.Contains(value, " ")) {
+			return "", errors.New("that isn't an email address. They look like name@school.edu")
+		}
 
 	case "job_url", "company_url":
 		if value != "" {
