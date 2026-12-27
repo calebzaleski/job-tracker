@@ -15,9 +15,10 @@ You can use it two ways, and both show the same jobs:
 
 ## What it does
 
-- Tracks company, role, status, fit, deadline, date applied, links, location, pay, contact and notes
+- Tracks company, role, type, status, fit, deadline, date applied, links, location, pay, contact and notes
 - Puts the next deadline first, and shows how long is left, like `6 days` or `overdue`
 - Gives each job a fit score from 1 to 100, for how much you like it. When jobs tie, the better fit goes first
+- Marks each one as a job, an internship, or a label of your own, like `Co-op`
 - Colors deadlines (red is missed, amber is within a week, green is later) and statuses
 - Fills in a job from a pasted link when the site allows it (you check it before saving)
 - Has an API, so scripts and AI tools can add and update jobs
@@ -73,11 +74,14 @@ The first start builds the app, so it takes longer. It builds again only when th
 | `p` | Paste a job link | `/` | Search |
 | `s` | Next status | `h` | Show or hide finished jobs |
 | `f` | Set the fit score | `r` | Refresh |
-| `q` | Quit, and get your terminal back | | |
+| `t` | Switch the type | `q` | Quit, and get your terminal back |
 
 You can also click a job to pick it, and click it again to edit it.
 
-The list shows the location when the pane is at least 67 characters wide. The full deadline date is in the edit form.
+In the form, use `←` `→` to pick a status or a type. You can also type your own label as the type.
+
+The list shows the location when the pane is at least 67 characters wide, and the type when it is at least 78 wide.
+The full deadline date is in the edit form.
 
 ### How it connects to Rex
 
@@ -123,8 +127,8 @@ curl -X PATCH http://localhost:8010/api/jobs/JOB_ID -H 'Content-Type: applicatio
 | `POST /api/preview` | Reads a job link, `{"url": "…"}`, and saves nothing |
 | `GET /api/statuses` | Lists the statuses |
 
-**Fields** (all are text): company, role, status, fit (1 to 100), deadline, date_applied, job_url, company_url, location, pay, contact, notes.
-Write dates like `2027-01-31`, and locations like `Boston, MA`.
+**Fields** (all are text): company, role, type, status, fit (1 to 100), deadline, date_applied, job_url, company_url, location, pay, contact, notes.
+Write dates like `2027-01-31`, and locations like `Boston, MA`. The type is `Job`, `Internship`, or any label you like.
 
 **Statuses:** Saved, Applying, Applied, Online test, Interview, Final round, Offer, Accepted, Rejected, No reply, Withdrawn.
 

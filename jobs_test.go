@@ -76,6 +76,14 @@ func TestHandEditsSurvive(t *testing.T) {
 	}
 }
 
+func TestTypeInTheFile(t *testing.T) {
+	useFile(t, "company,type\nAcme,JOB\nGlobex,Research fellow\nZed,\n")
+	jobs := jobsByCompany(t)
+	if jobs["Acme"]["type"] != "Job" || jobs["Globex"]["type"] != "Research fellow" || jobs["Zed"]["type"] != "" {
+		t.Errorf("jobs = %v", jobs)
+	}
+}
+
 func TestCopiedRowGetsItsOwnID(t *testing.T) {
 	useFile(t, "id,company\na1,Acme\na1,Globex\n")
 	jobs := jobsByCompany(t)
@@ -172,7 +180,11 @@ func TestAPI(t *testing.T) {
 		{"POST", "/api/jobs", `{"role":"x"}`, "", "", 422, "company can't be empty"},
 		{"POST", "/api/jobs", `{"company":"x","deadline":"soon"}`, "", "", 422, "dates look like"},
 		{"POST", "/api/jobs", `{"company":"x","status":"hm"}`, "", "", 422, "status must be"},
-		{"POST", "/api/jobs", `{"company":"x","job_url":"javascript:alert(1)"}`, "", "", 422, "links must start"},
+		{"POST", "/api/jobs", `{"company":"x","job_url":"javascript:alert(1)"}`, "", "", 422, "isn't a web link"},
+		{"POST", "/api/jobs", `{"company":"x","company_url":"see the site"}`, "", "", 422, "isn't a web link"},
+		{"POST", "/api/jobs", `{"company":"x","company_url":"bob@acme.com"}`, "", "", 422, "isn't a web link"},
+		{"POST", "/api/jobs", `{"company":"x","company_url":"www.nasa.gov/a?b=c.d"}`, "", "", 201, `"company_url":"https://www.nasa.gov/a?b=c.d"`},
+		{"POST", "/api/jobs", `{"company":"x","job_url":"HTTP://Acme.com/Jobs"}`, "", "", 201, `"job_url":"http://Acme.com/Jobs"`},
 		{"POST", "/api/jobs", `{"company":"x","fit":"085"}`, "", "", 201, `"fit":"85"`},
 		{"POST", "/api/jobs", `{"company":"x","fit":"100"}`, "", "", 201, `"fit":"100"`},
 		{"POST", "/api/jobs", `{"company":"x","fit":""}`, "", "", 201, `"fit":""`},
@@ -180,6 +192,9 @@ func TestAPI(t *testing.T) {
 		{"POST", "/api/jobs", `{"company":"x","fit":"101"}`, "", "", 422, "from 1 to 100"},
 		{"POST", "/api/jobs", `{"company":"x","fit":"7.5"}`, "", "", 422, "from 1 to 100"},
 		{"POST", "/api/jobs", `{"company":"x","fit":"good"}`, "", "", 422, "from 1 to 100"},
+		{"POST", "/api/jobs", `{"company":"x","type":" internship "}`, "", "", 201, `"type":"Internship"`},
+		{"POST", "/api/jobs", `{"company":"x","type":"Co-op"}`, "", "", 201, `"type":"Co-op"`},
+		{"POST", "/api/jobs", `{"company":"x","type":""}`, "", "", 201, `"type":""`},
 		{"POST", "/api/jobs", `{"company":"x","id":"1"}`, "", "", 422, "no field named"},
 		{"POST", "/api/jobs", `{"company":1}`, "", "", 422, "must be text"},
 		{"PATCH", "/api/jobs/nope", `{"role":"x"}`, "", "", 404, "No job"},

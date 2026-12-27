@@ -17,13 +17,15 @@ func TestFindJobDetails(t *testing.T) {
 			"description":"two
 lines","hiringOrganization":{"name":"Acme","sameAs":["https://acme.com"]},"validThrough":"2027-01-31T00:00",
 			"jobLocation":[{"address":{"addressLocality":"Boston","addressRegion":"MA"}}]}]}</script>`,
-			Job{"role": "Intern & more", "company": "Acme", "company_url": "https://acme.com", "deadline": "2027-01-31", "location": "Boston, MA"}},
+			Job{"role": "Intern & more", "type": "Internship", "company": "Acme", "company_url": "https://acme.com", "deadline": "2027-01-31", "location": "Boston, MA"}},
 		"simple posting": {`<script type="application/ld+json">[{"@type":"JobPosting","title":"Dev","hiringOrganization":"Acme",
 			"jobLocation":{"address":"Remote"},"validThrough":"soon"}]</script>`,
 			Job{"role": "Dev", "company": "Acme", "location": "Remote"}},
 		"meta tags": {`<TITLE>no</TITLE><meta content="Intern > Junior &quot;A&quot;" property="og:title"/><meta property='og:site_name' content='Acme'>`,
-			Job{"role": `Intern > Junior "A"`, "company": "Acme"}},
+			Job{"role": `Intern > Junior "A"`, "type": "Internship", "company": "Acme"}},
 		"title only": {"<title>\n Jobs &amp; more </title><script type=\"application/ld+json\">{broken</script>", Job{"role": "Jobs & more"}},
+		"internship": {"<title>Summer 2027 INTERNSHIPS</title>", Job{"role": "Summer 2027 INTERNSHIPS", "type": "Internship"}},
+		"not intern": {"<title>Internal Tools, International</title>", Job{"role": "Internal Tools, International"}},
 		"nothing":    {"", Job{}},
 	} {
 		if got := findJobDetails(c.page); !maps.Equal(got, c.want) {

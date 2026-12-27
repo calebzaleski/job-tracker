@@ -112,7 +112,7 @@ func handleDelete(w http.ResponseWriter, r *http.Request) {
 func handlePreview(w http.ResponseWriter, r *http.Request) {
 	var body struct{ URL string }
 	err := readJSON(w, r, &body)
-	link := strings.TrimSpace(body.URL)
+	link := tidyLink(body.URL)
 	if err == nil && link == "" {
 		err = errors.New("paste a link first")
 	}
@@ -177,6 +177,9 @@ func checkValue(column, value string) (string, error) {
 			return "", errors.New("company can't be empty")
 		}
 
+	case "type":
+		return tidyType(value), nil
+
 	case "status":
 		status, found := findStatus(value)
 		if !found {
@@ -206,7 +209,8 @@ func checkValue(column, value string) (string, error) {
 
 	case "job_url", "company_url":
 		if value != "" {
-			return value, checkLink(value)
+			link := tidyLink(value)
+			return link, checkLink(link)
 		}
 	}
 	return value, nil
@@ -214,7 +218,7 @@ func checkValue(column, value string) (string, error) {
 
 func checkLink(link string) error {
 	if !isLink(link) {
-		return errors.New("links must start with http:// or https://")
+		return errors.New("that isn't a web link. Links look like https://acme.com")
 	}
 	return nil
 }

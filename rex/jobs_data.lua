@@ -20,6 +20,7 @@ local APP = os.getenv("JOBS_URL") or "http://127.0.0.1:8010"
 data.FIELDS = {
   { name = "company", label = "Company" },
   { name = "role", label = "Role" },
+  { name = "type", label = "Type" },
   { name = "status", label = "Status" },
   { name = "fit", label = "Fit (1-100)" },
   { name = "location", label = "Location" },
@@ -31,6 +32,9 @@ data.FIELDS = {
   { name = "contact", label = "Contact" },
   { name = "notes", label = "Notes" },
 }
+
+-- The types to pick from. You can also type a label of your own.
+data.TYPES = { "Job", "Internship", "Other" }
 
 function data.set_up(block)
   local state = block.cache
@@ -117,21 +121,27 @@ end
 -- Says if a job belongs in the list right now.
 function data.matches(state, job)
   if job.closed and not state.show_closed then return false end
-  local text = job.company .. " " .. job.role .. " " .. job.location .. " " .. job.notes
+  local text = job.company .. " " .. job.role .. " " .. job.type .. " " .. job.location .. " " .. job.notes
   return text:lower():find(state.search:lower(), 1, true) ~= nil
 end
 
--- Returns the status after this one, or the one before it if `step` is -1. It goes around at the ends.
-function data.next_status(state, status, step)
-  local count = #state.statuses
-  if count == 0 then return status end
-  for i, name in ipairs(state.statuses) do
-    if name == status then
-      local next_index = (i - 1 + step) % count + 1
-      return state.statuses[next_index]
+-- Returns the choice after this one, or the one before it if `step` is -1. It goes around at the ends.
+function data.next_choice(choices, current, step)
+  for i, name in ipairs(choices) do
+    if name == current then
+      local next_index = (i - 1 + step) % #choices + 1
+      return choices[next_index]
     end
   end
-  return state.statuses[1]
+  return choices[1] or current -- the current one isn't in the list
+end
+
+-- Says if a type is one of the three to pick from, and not a label of your own.
+function data.is_listed_type(type_name)
+  for _, name in ipairs(data.TYPES) do
+    if name == type_name then return true end
+  end
+  return false
 end
 
 return data

@@ -63,6 +63,32 @@ local function save_form(block)
   if worked then state.form = nil end -- if not, the form stays open and shows why
 end
 
+-- Picks a form field. It goes around at the ends.
+local function select_field(form, index)
+  if index > #FIELDS then index = 1 end
+  if index < 1 then index = #FIELDS end
+  form.selected = index
+  form.is_typing_type = false
+end
+
+-- Before you type your own type, this clears a picked one, so typing over "Job" doesn't give "JobCo-op".
+local function start_typing_type(form)
+  if data.is_listed_type(form.values.type) and not form.is_typing_type then
+    form.values.type = ""
+  end
+  form.is_typing_type = true
+end
+
+local function press_in_type(form, key, letter)
+  if key == "right" or key == "left" then
+    form.values.type = data.next_choice(data.TYPES, form.values.type, key == "right" and 1 or -1)
+    form.is_typing_type = false
+  elseif key == "backspace" or type_into("", key, letter) ~= "" then
+    start_typing_type(form)
+    form.values.type = type_into(form.values.type, key, letter)
+  end
+end
+
 local function press_in_form(block, key, letter)
   local state = block.cache
   local form = state.form
@@ -74,17 +100,17 @@ local function press_in_form(block, key, letter)
   elseif key == "enter" then
     save_form(block)
   elseif key == "down" or key == "tab" then
-    form.selected = form.selected + 1
-    if form.selected > #FIELDS then form.selected = 1 end
+    select_field(form, form.selected + 1)
   elseif key == "up" or key == "shift+tab" then
-    form.selected = form.selected - 1
-    if form.selected < 1 then form.selected = #FIELDS end
+    select_field(form, form.selected - 1)
   elseif field == "status" then
     if key == "right" or key == "space" then
-      form.values.status = data.next_status(state, form.values.status, 1)
+      form.values.status = data.next_choice(state.statuses, form.values.status, 1)
     elseif key == "left" then
-      form.values.status = data.next_status(state, form.values.status, -1)
+      form.values.status = data.next_choice(state.statuses, form.values.status, -1)
     end
+  elseif field == "type" then
+    press_in_type(form, key, letter)
   else
     form.values[field] = type_into(form.values[field], key, letter)
   end
@@ -188,8 +214,16 @@ local JOB_KEYS = {
     state.prompt = { kind = "fit", text = "", job_id = job.id }
   end,
   s = function(block, state, job)
-    local status = data.next_status(state, job.status, 1)
+    local status = data.next_choice(state.statuses, job.status, 1)
     data.save(block, "PATCH", "/jobs/" .. job.id, { status = status })
+  end,
+  t = function(block, state, job)
+    local is_own_label = job.type ~= "" and not data.is_listed_type(job.type)
+    if is_own_label then -- don't replace a label you typed
+      state.message = "The type is " .. job.type .. ". Press enter to change it."
+      return
+    end
+    data.save(block, "PATCH", "/jobs/" .. job.id, { type = data.next_choice(data.TYPES, job.type, 1) })
   end,
   d = function(block, state, job)
     state.deleting_id = job.id
@@ -251,7 +285,7 @@ function keys.click(block, event)
   local index = state.first_row + row
 
   if state.form then
-    if FIELDS[index] then state.form.selected = index end
+    if FIELDS[index] then select_field(state.form, index) end
   elseif state.visible[index] then
     local job = state.visible[index]
     if index == state.selected then open_form(state, job, job.id) end
@@ -265,13 +299,18 @@ function keys.paste(block, event)
   local text = event.text or ""
   text = text:gsub("%s+", " ")                -- make it one line
   text = text:gsub("^ ", ""):gsub(" $", "")   -- no spaces at the ends
+  if text == "" then return end
 
   if state.prompt then
-    state.prompt.text = state.prompt.text .. text
+    local old_text = state.prompt.kind == "link" and "" or state.prompt.text -- a pasted link replaces the old one
+    state.prompt.text = old_text .. text
     update_search(state)
   elseif state.form then
     local field = FIELDS[state.form.selected].name
-    if field ~= "status" then
+    if field == "type" then start_typing_type(state.form) end
+    if field == "job_url" or field == "company_url" then
+      state.form.values[field] = text -- a pasted link replaces the old one
+    elseif field ~= "status" then
       state.form.values[field] = state.form.values[field] .. text
     end
   end

@@ -13,6 +13,7 @@ const statusFilter = find('#filter');
 
 const editBox = find('#edit');
 const editForm = find('#edit form');
+const typeMenu = find('#type-menu');
 const linkBox = find('#link');
 const linkForm = find('#link form');
 
@@ -92,7 +93,7 @@ function matchesSearch(job) {
   if (filter === 'open' && job.closed) return false;
   if (filter !== '' && filter !== 'open' && job.status !== filter) return false;
 
-  const text = [job.company, job.role, job.location, job.contact, job.notes].join(' ').toLowerCase();
+  const text = [job.company, job.role, job.type, job.location, job.contact, job.notes].join(' ').toLowerCase();
   return text.includes(searchBox.value.toLowerCase());
 }
 
@@ -115,6 +116,9 @@ function makeRow(job) {
   const fit = document.createElement('td');
   fit.append(makeFitBox(job));
 
+  const type = makeCell(job.type);
+  type.className = 'type ' + typeColor(job.type);
+
   const links = document.createElement('td');
   addLink(links, 'Job', job.job_url);
   addLink(links, 'Company', job.company_url);
@@ -125,7 +129,7 @@ function makeRow(job) {
   const edit = document.createElement('td');
   edit.append(editButton);
 
-  row.append(company, makeCell(job.role, job.pay), deadline, status, fit, makeCell(job.location), links, edit);
+  row.append(company, makeCell(job.role, job.pay), deadline, status, fit, type, makeCell(job.location), links, edit);
   return row;
 }
 
@@ -199,6 +203,13 @@ function fitColor(fit) {
   return 'red';
 }
 
+// Your own labels all get the same color.
+function typeColor(type) {
+  if (type === 'Job') return 'blue';
+  if (type === 'Internship') return 'purple';
+  return 'teal';
+}
+
 // Puts every status in a menu. A status you typed into the CSV yourself is added on top.
 function fillStatusMenu(menu, current) {
   menu.replaceChildren();
@@ -241,6 +252,7 @@ function openForm(job, id = null, note = '') {
   for (const box of editForm.elements) {
     if (box.name && job[box.name]) box.value = job[box.name];
   }
+  showType(job.type || '');
   valuesBefore = formValues();
 
   find('h2', editForm).textContent = id ? 'Edit job' : 'Add job';
@@ -251,8 +263,24 @@ function openForm(job, id = null, note = '') {
   editBox.showModal();
 }
 
+// Sets the type menu. A label of your own is under Other, in the box below the menu.
+function showType(type) {
+  const isInMenu = ['', 'Job', 'Internship', 'Other'].includes(type);
+  typeMenu.value = isInMenu ? type : 'Other';
+  editForm.type.value = isInMenu ? '' : type;
+  editForm.type.hidden = typeMenu.value !== 'Other';
+}
+
+typeMenu.onchange = () => {
+  showType(typeMenu.value);
+  if (typeMenu.value === 'Other') editForm.type.focus();
+};
+
 function formValues() {
-  return Object.fromEntries(new FormData(editForm));
+  const values = Object.fromEntries(new FormData(editForm));
+  const ownLabel = values.type.trim();
+  values.type = ownLabel || typeMenu.value; // Other without a label is saved as "Other"
+  return values;
 }
 
 // Returns only the values that are different from when the form opened.

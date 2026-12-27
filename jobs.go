@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -197,6 +198,17 @@ func findStatus(text string) (status string, found bool) {
 	return "", false
 }
 
+// tidyType fixes the capital letters in "job", "internship" and "other". Any other label is kept as you typed it.
+func tidyType(text string) string {
+	text = strings.TrimSpace(text)
+	for _, name := range []string{"Job", "Internship", "Other"} {
+		if strings.EqualFold(name, text) {
+			return name
+		}
+	}
+	return text
+}
+
 // readDate turns a date into the form 2027-01-31. Spreadsheet apps like to write 1/31/27 instead.
 func readDate(text string) (date string, valid bool) {
 	// Go describes a date format by showing how January 2, 2006 would look in it.
@@ -216,6 +228,22 @@ func readFit(text string) (score int, valid bool) {
 		return 0, false
 	}
 	return score, true
+}
+
+// linkWithoutStart matches a web address that is missing its https://, such as acme.com/jobs.
+var linkWithoutStart = regexp.MustCompile(`^[\pL\pN_-]+(\.[\pL\pN_-]+)+(:\d+)?([/?#]\S*)?$`)
+
+// tidyLink adds https:// if it's missing, and writes HTTPS:// in small letters.
+func tidyLink(text string) string {
+	text = strings.TrimSpace(text)
+	if linkWithoutStart.MatchString(text) {
+		return "https://" + text
+	}
+	start, rest, found := strings.Cut(text, "://")
+	if found {
+		return strings.ToLower(start) + "://" + rest
+	}
+	return text
 }
 
 func isLink(text string) bool {

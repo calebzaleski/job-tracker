@@ -21,7 +21,7 @@ import (
 
 // columns are the ones the app uses. Any others you add are kept.
 var columns = []string{
-	"id", "company", "role", "status", "fit", "deadline", "date_applied",
+	"id", "company", "role", "type", "status", "fit", "deadline", "date_applied",
 	"job_url", "company_url", "location", "pay", "contact", "notes",
 }
 
@@ -158,6 +158,8 @@ func tidyJob(job Job) {
 			job[column] = date
 		}
 	}
+
+	job["type"] = tidyType(job["type"])
 
 	status, found := findStatus(job["status"])
 	if found {

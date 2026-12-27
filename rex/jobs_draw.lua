@@ -5,13 +5,14 @@ local data = require("jobs_data")
 local draw = {}
 local FIELDS = data.FIELDS
 
-local LIST_HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  f fit  o open job  c company site  d delete  / search  h finished"
-local FORM_HELP = "↑↓ field  type to change  ←→ status  ⏎ save  esc cancel"
+local LIST_HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  f fit  t type  o open job  c company site  d delete  / search  h finished"
+local FORM_HELP = "↑↓ field  type to change  ←→ pick  ⏎ save  esc cancel"
 local PROMPT_HELP = "⏎ done  esc cancel"
 local PROMPT_LABELS = { link = "Job link: ", search = "Search: ", fit = "Fit, 1 to 100 (empty clears it): " }
 
 -- ---------- Colors ----------
 
+local TEAL = "#22b8cf"
 local GRAY, RED, AMBER, GREEN = "#8b95a5", "#f87171", "#fbbf24", "#34d399"
 local PURPLE, BLUE, WHITE = "#a78bfa", "#60a5fa", "#e6e9ee"
 local FIELD_BACKGROUND, SELECTED_BACKGROUND = "#1b212a", "#2b3543"
@@ -98,6 +99,13 @@ local function fit_color(job)
   return RED
 end
 
+-- Your own labels all get the same color.
+local function type_color(job)
+  if job.type == "Job" then return BLUE end
+  if job.type == "Internship" then return PURPLE end
+  return TEAL
+end
+
 -- The top line, like "Jobs  3 open, search: intern".
 local function draw_title(state, frame, width)
   local open_count = 0
@@ -118,6 +126,10 @@ local function column_widths(state, width)
   if width >= 65 then -- a narrower pane has no room for the location. It's still in the form
     columns.location = 18
     left = left - columns.location - 1
+  end
+  if width >= 76 then -- the type only shows when there is room for both
+    columns.type = 10
+    left = left - columns.type - 1
   end
   left = math.max(0, left)
 
@@ -143,6 +155,7 @@ local function draw_job(frame, line, job, columns, is_selected)
     paint(fit(deadline, columns.deadline) .. " ", deadline_color, background),
     paint(fit(job.status, columns.status) .. " ", STATUS_COLORS[job.status] or color, background),
     paint(fit(job.fit, columns.fit), fit_color(job), background),
+    columns.type and paint(" " .. fit(job.type, columns.type), type_color(job), background) or "",
     columns.location and paint(" " .. fit(job.location, columns.location), color, background) or "")
 end
 
@@ -152,6 +165,7 @@ local function draw_list(state, frame, width, help_height)
   local columns = column_widths(state, width)
   local header = fit("Company", columns.company) .. " " .. fit("Role", columns.role) .. " "
     .. fit("Deadline", columns.deadline) .. " " .. fit("Status", columns.status) .. " " .. fit("Fit", columns.fit)
+  if columns.type then header = header .. " " .. fit("Type", columns.type) end
   if columns.location then header = header .. " " .. fit("Location", columns.location) end
   frame:print(2, 3, paint(fit(header, width), GRAY))
 
@@ -172,14 +186,30 @@ end
 
 local LABEL_WIDTH = 15
 
-local function draw_field(frame, line, field, value, is_selected, width)
+-- Returns what the type field says while it's picked.
+local function describe_type_field(form)
+  local value = form.values.type
+  if form.is_typing_type then return value .. "█" end
+  if value == "" then return "‹ pick or type one ›" end
+  if data.is_listed_type(value) then return "‹ " .. value .. " ›" end
+  return value .. "█"
+end
+
+local function draw_field(frame, line, field, form, is_selected, width)
+  local value = form.values[field.name]
   local label_color, text_color, background = GRAY, WHITE, FIELD_BACKGROUND
   local text = value:gsub("%c+", " ")
   local hints = { deadline = "YYYY-MM-DD", date_applied = "YYYY-MM-DD", location = "City, State" }
 
   if is_selected then
     label_color, background = GREEN, SELECTED_BACKGROUND
-    text = field.name == "status" and "‹ " .. text .. " ›" or text .. "█"
+    if field.name == "status" then
+      text = "‹ " .. text .. " ›"
+    elseif field.name == "type" then
+      text = describe_type_field(form)
+    else
+      text = text .. "█"
+    end
     text = keep_end(text, width - LABEL_WIDTH)
   elseif value == "" then
     text_color = GRAY
@@ -200,7 +230,7 @@ local function draw_form(state, frame, width, help_height)
   for row = 1, shown do
     local index = state.first_row + row
     local field = FIELDS[index]
-    draw_field(frame, 2 + row, field, form.values[field.name], index == form.selected, width)
+    draw_field(frame, 2 + row, field, form, index == form.selected, width)
   end
 end
 

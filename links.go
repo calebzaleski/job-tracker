@@ -52,6 +52,10 @@ func findJobDetails(page string) Job {
 		job["company"] = findMeta(page, "og:site_name")
 	}
 
+	if internPattern.MatchString(job["role"]) {
+		job["type"] = "Internship"
+	}
+
 	// Leave out anything that wasn't found.
 	for column, value := range job {
 		if value == "" {
@@ -122,6 +126,7 @@ var (
 	scriptPattern    = regexp.MustCompile(`(?is)<script\s` + insideTag + `>(.*?)</script`)
 	metaPattern      = regexp.MustCompile(`(?is)<meta\s` + insideTag + `>`)
 	titlePattern     = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title`)
+	internPattern    = regexp.MustCompile(`(?i)\bintern(s|ship|ships)?\b`)                           // not "internal" or "international"
 	attributePattern = regexp.MustCompile(`(?s)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`) // name="value"
 )
 

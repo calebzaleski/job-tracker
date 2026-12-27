@@ -16,6 +16,7 @@
   --green: #1a7046;
   --blue: #1d5fb4;
   --purple: #6d3fc0;
+  --teal: #0b7285;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -32,6 +33,7 @@
     --green: #5fd39a;
     --blue: #82b4ff;
     --purple: #c0a2ff;
+    --teal: #6bd0e0;
   }
 }
 
@@ -181,11 +183,20 @@ small {
   --tone: var(--purple);
 }
 
+.teal {
+  --tone: var(--teal);
+}
+
 .grey {
   --tone: var(--dim);
 }
 
 .due, .due small {
+  color: var(--tone);
+  font-weight: 600;
+}
+
+.type {
   color: var(--tone);
   font-weight: 600;
 }
@@ -258,6 +269,10 @@ label > * {
   margin-top: 4px;
   color: var(--ink);
   font-size: 15px;
+}
+
+label > [hidden] {
+  display: none;
 }
 
 .wide {
