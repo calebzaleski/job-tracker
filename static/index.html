@@ -4,190 +4,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Tracker</title>
-<style>
-:root { color-scheme: light dark; --bg:#f7f7f5; --card:#fff; --ink:#1d2126; --dim:#69707a; --line:#e2e3e0; --accent:#1f6f5c; --on:#fff; --red:#b3261e; --amber:#8a5a00; --green:#1a7046; --blue:#1d5fb4; --purple:#6d3fc0; }
-@media (prefers-color-scheme: dark) { :root { --bg:#14171a; --card:#1c2024; --ink:#e7e9eb; --dim:#98a0a8; --line:#2d3338; --accent:#5fc3a8; --on:#10201b; --red:#ff8a80; --amber:#f0be62; --green:#5fd39a; --blue:#82b4ff; --purple:#c0a2ff; } }
-* { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
-main { max-width:1200px; margin:0 auto; padding:28px 20px 60px; }
-header, .tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-h1 { font-size:22px; margin:0 auto 0 0; }
-.tools { margin:18px 0 12px; }
-button, input, select, textarea { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 11px; }
-button { cursor:pointer; }
-button.main { background:var(--accent); border-color:var(--accent); color:var(--on); font-weight:600; }
-button.danger { color:var(--red); margin-right:auto; }
-:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-#search { flex:1; min-width:180px; }
-.wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; }
-table { width:100%; border-collapse:collapse; }
-th { text-align:left; font-size:13px; font-weight:600; color:var(--dim); }
-th, td { padding:10px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
-tr:last-child td { border-bottom:0; }
-.due { white-space:nowrap; font-variant-numeric:tabular-nums; }
-small { display:block; color:var(--dim); }
-.late { color:var(--red); }
-.red { --tone:var(--red); } .amber { --tone:var(--amber); } .green { --tone:var(--green); }
-.blue { --tone:var(--blue); } .purple { --tone:var(--purple); } .grey { --tone:var(--dim); }
-.due, .due small { color:var(--tone); font-weight:600; }
-.closed { opacity:.55; }
-a { color:var(--accent); margin-right:10px; }
-td select { padding:4px 8px; font-weight:600; color:var(--tone); border-color:var(--tone); background:color-mix(in srgb, var(--tone) 12%, var(--card)); }
-#empty { padding:40px; text-align:center; color:var(--dim); }
-#error { color:var(--red); }
-dialog { width:min(680px, 94vw); background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:22px; }
-dialog::backdrop { background:rgb(0 0 0 / .45); }
-h2 { font-size:18px; margin:0 0 14px; }
-.grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-label { font-size:13px; color:var(--dim); }
-label > * { display:block; width:100%; margin-top:4px; color:var(--ink); font-size:15px; }
-.wide { grid-column:1 / -1; }
-.actions { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; }
-.note { color:var(--amber); }
-@media (max-width:560px) { .grid { grid-template-columns:1fr; } }
-</style>
+<link rel="stylesheet" href="style.css">
+<script src="page.js" defer></script>
 </head>
 <body>
 <main>
-  <header><h1>Job Tracker</h1><button id="paste">Paste link</button><button id="add" class="main">Add job</button></header>
+  <!-- Title and main buttons -->
+  <header>
+    <h1>Job Tracker</h1>
+    <button id="paste">Paste link</button>
+    <button id="add" class="main">Add job</button>
+  </header>
+
+  <!-- Search and filter -->
   <div class="tools">
     <input id="search" type="search" placeholder="Search" aria-label="Search">
-    <select id="filter" aria-label="Status"><option value="">All statuses</option><option value="open">Still open</option></select>
+    <select id="filter" aria-label="Status">
+      <option value="">All statuses</option>
+      <option value="open">Still open</option>
+    </select>
   </div>
   <p id="error" role="alert" hidden></p>
+
+  <!-- The job list. page.js fills in the rows -->
   <div class="wrap">
-    <table hidden><thead><tr><th>Company</th><th>Role</th><th>Deadline</th><th>Status</th><th>Links</th><th></th></tr></thead><tbody></tbody></table>
+    <table hidden>
+      <thead>
+        <tr><th>Company</th><th>Role</th><th>Deadline</th><th>Status</th><th>Fit</th><th>Location</th><th>Links</th><th></th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
     <div id="empty">Loading…</div>
   </div>
 </main>
 
+<!-- The form for adding or editing a job -->
 <dialog id="edit"><form>
-  <h2></h2><p class="note" hidden></p>
+  <h2></h2>
+  <p class="note" hidden></p>
   <div class="grid">
     <label>Company<input name="company" required></label>
     <label>Role<input name="role"></label>
     <label>Status<select name="status"></select></label>
+    <label>Fit (1 to 100)<input name="fit" type="number" min="1" max="100"></label>
     <label>Deadline<input name="deadline" type="date"></label>
     <label>Date applied<input name="date_applied" type="date"></label>
-    <label>Location<input name="location"></label>
+    <label>Location<input name="location" placeholder="City, State"></label>
+    <label>Pay<input name="pay"></label>
     <label class="wide">Job link<input name="job_url" type="url" placeholder="https://"></label>
     <label class="wide">Company site<input name="company_url" type="url" placeholder="https://"></label>
-    <label>Pay<input name="pay"></label>
-    <label>Contact<input name="contact"></label>
+    <label class="wide">Contact<input name="contact"></label>
     <label class="wide">Notes<textarea name="notes" rows="4"></textarea></label>
   </div>
   <p class="problem late" role="alert"></p>
-  <div class="actions"><button type="button" class="danger">Delete</button><button type="button" class="cancel">Cancel</button><button class="main">Save</button></div>
+  <div class="actions">
+    <button type="button" class="danger">Delete</button>
+    <button type="button" class="cancel">Cancel</button>
+    <button class="main">Save</button>
+  </div>
 </form></dialog>
 
+<!-- The box for pasting a job link -->
 <dialog id="link"><form>
   <h2>Paste a job link</h2>
   <label>Link<input name="url" type="url" placeholder="https://" required></label>
   <p class="problem late" role="alert"></p>
-  <div class="actions"><button type="button" class="cancel">Cancel</button><button class="main">Read page</button></div>
+  <div class="actions">
+    <button type="button" class="cancel">Cancel</button>
+    <button class="main">Read page</button>
+  </div>
 </form></dialog>
-
-<script>
-const $ = (s, el = document) => el.querySelector(s);
-const editBox = $('#edit'), form = $('#edit form'), linkBox = $('#link'), linkForm = $('#link form');
-let jobs = [], statuses = [], editing = null, before = {};
-
-async function api(path, method = 'GET', body) {
-  let res;
-  try {
-    res = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
-  } catch { throw new Error('The app is not running. Start it with: docker compose up -d'); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Something went wrong');
-  return data;
-}
-function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
-function fail(e) { $('#error').textContent = e.message; $('#error').hidden = false; }
-const values = () => Object.fromEntries(new FormData(form));
-
-function dueText(job) {
-  const d = job.days_left;
-  if (d === null || job.closed) return '';
-  if (d < 0) return job.overdue ? 'overdue' : 'passed';
-  return d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
-}
-// Red is missed, amber is within a week, green has time left.
-function dueColor(job) {
-  const d = job.days_left;
-  if (job.overdue) return 'red';
-  if (d === null || job.closed || d < 0) return 'grey';
-  return d <= 7 ? 'amber' : 'green';
-}
-const STATUS_COLOR = { Applying: 'amber', Applied: 'blue', 'Online test': 'purple', Interview: 'purple', 'Final round': 'purple', Offer: 'green', Accepted: 'green', Rejected: 'red' };
-function links(job) {
-  return [['job_url', 'Job'], ['company_url', 'Company']].filter(([k]) => /^https?:\/\//.test(job[k]))
-    .map(([k, name]) => el('a', { href: job[k], textContent: name, target: '_blank', rel: 'noopener noreferrer' }));
-}
-function statusPicker(job) {
-  const s = el('select', { className: STATUS_COLOR[job.status] || 'grey', ariaLabel: 'Status of ' + job.company });
-  for (const name of statuses.includes(job.status) ? statuses : [job.status, ...statuses]) s.append(el('option', { textContent: name }));
-  s.value = job.status;
-  s.onchange = () => api('/jobs/' + job.id, 'PATCH', { status: s.value }).then(load, fail);
-  return s;
-}
-function draw() {
-  const words = $('#search').value.toLowerCase(), pick = $('#filter').value;
-  const shown = jobs.filter(j => (!pick || (pick === 'open' ? !j.closed : j.status === pick)) &&
-    [j.company, j.role, j.location, j.contact, j.notes].join(' ').toLowerCase().includes(words));
-  $('tbody').replaceChildren(...shown.map(job => el('tr', { className: job.closed ? 'closed' : '' },
-    el('td', {}, job.company, el('small', { textContent: job.location })),
-    el('td', {}, job.role, el('small', { textContent: job.pay })),
-    el('td', { className: 'due ' + dueColor(job) }, job.deadline || '–', el('small', { textContent: dueText(job) })),
-    el('td', {}, statusPicker(job)), el('td', {}, ...links(job)),
-    el('td', {}, el('button', { textContent: 'Edit', onclick: () => open(job) })))));
-  $('table').hidden = !shown.length;
-  $('#empty').hidden = !!shown.length;
-  $('#empty').textContent = jobs.length ? 'No jobs match.' : 'No jobs yet. Add one, or paste a link.';
-}
-async function load() {
-  try { jobs = await api('/jobs'); $('#error').hidden = true; draw(); } catch (e) { fail(e); }
-}
-function open(job, id = job.id, note = '') {
-  editing = id || null;
-  form.reset();
-  const list = !job.status || statuses.includes(job.status) ? statuses : [job.status, ...statuses];
-  form.status.replaceChildren(...list.map(s => el('option', { textContent: s })));
-  for (const input of form.elements) if (input.name && job[input.name]) input.value = job[input.name];
-  before = values();
-  $('h2', form).textContent = editing ? 'Edit job' : 'Add job';
-  $('.note', form).textContent = note; $('.note', form).hidden = !note;
-  $('.danger', form).hidden = !editing;
-  $('.problem', form).textContent = '';
-  editBox.showModal();
-}
-form.onsubmit = async e => {
-  e.preventDefault();
-  const now = values();
-  const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== before[k]));
-  try {
-    if (!editing) await api('/jobs', 'POST', now);
-    else if (Object.keys(changed).length) await api('/jobs/' + editing, 'PATCH', changed);
-    editBox.close(); load();
-  } catch (err) { $('.problem', form).textContent = err.message; }
-};
-$('.danger', form).onclick = async () => {
-  if (!confirm('Delete this job?')) return;
-  try { await api('/jobs/' + editing, 'DELETE'); editBox.close(); load(); } catch (err) { $('.problem', form).textContent = err.message; }
-};
-linkForm.onsubmit = async e => {
-  e.preventDefault();
-  const button = $('.main', linkForm);
-  button.disabled = true; button.textContent = 'Reading…';
-  try { const got = await api('/preview', 'POST', { url: linkForm.url.value }); linkBox.close(); open(got.job, null, got.note || 'Check these details before you save.'); }
-  catch (err) { $('.problem', linkForm).textContent = err.message; }
-  button.disabled = false; button.textContent = 'Read page';
-};
-document.querySelectorAll('.cancel').forEach(b => b.onclick = () => b.closest('dialog').close());
-$('#add').onclick = () => open({});
-$('#paste').onclick = () => { linkForm.reset(); $('.problem', linkForm).textContent = ''; linkBox.showModal(); };
-$('#search').oninput = $('#filter').onchange = draw;
-addEventListener('focus', () => { if (!editBox.open && document.activeElement?.tagName !== 'SELECT') load(); });
-api('/statuses').then(s => { statuses = s; $('#filter').append(...s.map(name => el('option', { textContent: name }))); load(); }, fail);
-</script>
 </body>
 </html>

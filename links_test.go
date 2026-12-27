@@ -7,26 +7,26 @@ import (
 	"testing"
 )
 
-func TestReadPage(t *testing.T) {
+func TestFindJobDetails(t *testing.T) {
 	for name, c := range map[string]struct {
 		page string
-		want row
+		want Job
 	}{
 		"job posting": {`<title>x</title><script type="application/ld+json">{"@type":"Organization"}</script>
 			<script id=a type='application/ld+json'>{"@graph":[{"@type":["JobPosting"],"title":"=Intern &amp; more",
 			"description":"two
 lines","hiringOrganization":{"name":"Acme","sameAs":["https://acme.com"]},"validThrough":"2027-01-31T00:00",
 			"jobLocation":[{"address":{"addressLocality":"Boston","addressRegion":"MA"}}]}]}</script>`,
-			row{"role": "Intern & more", "company": "Acme", "company_url": "https://acme.com", "deadline": "2027-01-31", "location": "Boston, MA"}},
+			Job{"role": "Intern & more", "company": "Acme", "company_url": "https://acme.com", "deadline": "2027-01-31", "location": "Boston, MA"}},
 		"simple posting": {`<script type="application/ld+json">[{"@type":"JobPosting","title":"Dev","hiringOrganization":"Acme",
 			"jobLocation":{"address":"Remote"},"validThrough":"soon"}]</script>`,
-			row{"role": "Dev", "company": "Acme", "location": "Remote"}},
+			Job{"role": "Dev", "company": "Acme", "location": "Remote"}},
 		"meta tags": {`<TITLE>no</TITLE><meta content="Intern > Junior &quot;A&quot;" property="og:title"/><meta property='og:site_name' content='Acme'>`,
-			row{"role": `Intern > Junior "A"`, "company": "Acme"}},
-		"title only": {"<title>\n Jobs &amp; more </title><script type=\"application/ld+json\">{broken</script>", row{"role": "Jobs & more"}},
-		"nothing":    {"", row{}},
+			Job{"role": `Intern > Junior "A"`, "company": "Acme"}},
+		"title only": {"<title>\n Jobs &amp; more </title><script type=\"application/ld+json\">{broken</script>", Job{"role": "Jobs & more"}},
+		"nothing":    {"", Job{}},
 	} {
-		if got := readPage(c.page); !maps.Equal(got, c.want) {
+		if got := findJobDetails(c.page); !maps.Equal(got, c.want) {
 			t.Errorf("%s: got %v", name, got)
 		}
 	}
@@ -44,9 +44,9 @@ func TestPrivateAddressesAreRefused(t *testing.T) {
 			t.Errorf("%s was refused", ip)
 		}
 	}
-	server := httptest.NewServer(newServer(&store{dir: t.TempDir()}))
+	server := httptest.NewServer(newServer())
 	defer server.Close()
-	if _, err := preview(server.URL); err == nil {
+	if _, err := readJobPage(server.URL); err == nil {
 		t.Error("a link to this computer was opened")
 	}
 }

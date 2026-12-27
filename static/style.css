@@ -1,0 +1,284 @@
+/* How the page looks. */
+
+/* ---------- Colors: light, then dark ---------- */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f5;
+  --card: #fff;
+  --ink: #1d2126;
+  --dim: #69707a;
+  --line: #e2e3e0;
+  --accent: #1f6f5c;
+  --on: #fff;
+  --red: #b3261e;
+  --amber: #8a5a00;
+  --green: #1a7046;
+  --blue: #1d5fb4;
+  --purple: #6d3fc0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171a;
+    --card: #1c2024;
+    --ink: #e7e9eb;
+    --dim: #98a0a8;
+    --line: #2d3338;
+    --accent: #5fc3a8;
+    --on: #10201b;
+    --red: #ff8a80;
+    --amber: #f0be62;
+    --green: #5fd39a;
+    --blue: #82b4ff;
+    --purple: #c0a2ff;
+  }
+}
+
+/* ---------- Page ---------- */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+
+header, .tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+h1 {
+  font-size: 22px;
+  margin: 0 auto 0 0;
+}
+
+.tools {
+  margin: 18px 0 12px;
+}
+
+/* ---------- Buttons and boxes to type in ---------- */
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 11px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button.main {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on);
+  font-weight: 600;
+}
+
+button.danger {
+  color: var(--red);
+  margin-right: auto;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+#search {
+  flex: 1;
+  min-width: 180px;
+}
+
+/* ---------- The job list ---------- */
+
+.wrap {
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+th, td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+tr:last-child td {
+  border-bottom: 0;
+}
+
+.company {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.due {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+small {
+  display: block;
+  color: var(--dim);
+}
+
+/* ---------- Text colors ---------- */
+
+.late {
+  color: var(--red);
+}
+
+.red {
+  --tone: var(--red);
+}
+
+.amber {
+  --tone: var(--amber);
+}
+
+.green {
+  --tone: var(--green);
+}
+
+.blue {
+  --tone: var(--blue);
+}
+
+.purple {
+  --tone: var(--purple);
+}
+
+.grey {
+  --tone: var(--dim);
+}
+
+.due, .due small {
+  color: var(--tone);
+  font-weight: 600;
+}
+
+.closed {
+  opacity: .55;
+}
+
+a {
+  color: var(--accent);
+  margin-right: 10px;
+}
+
+td select, .fit {
+  padding: 4px 8px;
+  font-weight: 600;
+  color: var(--tone);
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--card));
+}
+
+.fit {
+  width: 68px;
+}
+
+#empty {
+  padding: 40px;
+  text-align: center;
+  color: var(--dim);
+}
+
+#error {
+  color: var(--red);
+}
+
+/* ---------- Pop-up forms ---------- */
+
+dialog {
+  width: min(680px, 94vw);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / .45);
+}
+
+h2 {
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+label {
+  font-size: 13px;
+  color: var(--dim);
+}
+
+label > * {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.note {
+  color: var(--amber);
+}
+
+/* ---------- Narrow windows: one column in the form ---------- */
+
+@media (max-width:560px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

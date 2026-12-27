@@ -13,8 +13,9 @@ You can use it two ways, and both show the same jobs:
 
 ## What it does
 
-- Tracks company, role, status, deadline, date applied, links, location, pay, contact and notes
-- Puts the next deadline first and marks missed ones
+- Tracks company, role, status, fit, deadline, date applied, links, location, pay, contact and notes
+- Puts the next deadline first, and shows how long is left, like `6 days` or `overdue`
+- Gives each job a fit score from 1 to 100, for how much you like it. When jobs tie, the better fit goes first
 - Colors deadlines (red is missed, amber is within a week, green is later) and statuses
 - Fills in a job from a pasted link when the site allows it (you check it before saving)
 - Has an API, so scripts and AI tools can add and update jobs
@@ -69,19 +70,22 @@ The first start builds the app, so it takes longer. It builds again only when th
 | `a` | Add a job | `d` | Delete (asks first) |
 | `p` | Paste a job link | `/` | Search |
 | `s` | Next status | `h` | Show or hide finished jobs |
-| `q` | Quit, and get your terminal back | `r` | Refresh |
+| `f` | Set the fit score | `r` | Refresh |
+| `q` | Quit, and get your terminal back | | |
 
 You can also click a job to pick it, and click it again to edit it.
+
+The list shows the location when the pane is at least 67 characters wide. The full deadline date is in the edit form.
 
 ### How it connects to Rex
 
 ```
 Jobs block (rex/jobs.lua)  ──┐
                              ├──>  API on localhost:8010 (main.go)  ──>  data/applications.csv
-Web page (static/index.html) ┘
+Web page (static/)           ┘
 ```
 
-- `rex/jobs.lua` is a Rex block plugin. It draws the list and uses the same API as the web page.
+- `rex/jobs.lua` is a Rex block plugin. It uses the same API as the web page.
 - `rex/jobs_action.lua` adds the `rex do jobs` command. It swaps the pane you ran it in for the Jobs block, and runs
   `start.sh` if the app is off. Your terminal keeps running out of sight.
 - `restore.sh` brings that terminal back if Jobs is closed some other way than with `q`.
@@ -117,7 +121,8 @@ curl -X PATCH http://localhost:8010/api/jobs/JOB_ID -H 'Content-Type: applicatio
 | `POST /api/preview` | Reads a job link, `{"url": "…"}`, and saves nothing |
 | `GET /api/statuses` | Lists the statuses |
 
-**Fields:** company, role, status, deadline, date_applied, job_url, company_url, location, pay, contact, notes.
+**Fields** (all are text): company, role, status, fit (1 to 100), deadline, date_applied, job_url, company_url, location, pay, contact, notes.
+Write dates like `2027-01-31`, and locations like `Boston, MA`.
 
 **Statuses:** Saved, Applying, Applied, Online test, Interview, Final round, Offer, Accepted, Rejected, No reply, Withdrawn.
 
@@ -127,6 +132,28 @@ There is no login, so the app only answers on your own computer. Don't put it on
 in front of it. Git ignores the `data` folder, so your applications aren't committed.
 
 Paste link only reads public web pages. It refuses links that lead to your computer or home network.
+
+## How the code is organized
+
+Each file does one thing, and starts with a comment that says what.
+
+| Part | File | What it does |
+|---|---|---|
+| **App** | `main.go` | Starts the app |
+| | `api.go` | Answers requests from the web page and Rex |
+| | `jobs.go` | Lists, adds, changes, deletes and sorts jobs |
+| | `csv.go` | Reads and saves the CSV file |
+| | `links.go` | Fills in a job from a pasted link |
+| **Web page** | `static/index.html` | The layout |
+| | `static/style.css` | The colors and spacing |
+| | `static/page.js` | The buttons, list and forms |
+| **Rex block** | `rex/jobs.lua` | Sets up the block |
+| | `rex/jobs_action.lua` | The `rex do jobs` command |
+| | `rex/jobs_data.lua` | Gets jobs from the app and saves changes |
+| | `rex/jobs_keys.lua` | What each key and click does |
+| | `rex/jobs_draw.lua` | Draws the list and the form |
+| | `rex/jobs_pane.lua` | Puts your terminal back when you leave |
+| **Scripts** | `build.sh`, `start.sh`, `stop.sh`, `restore.sh` | Build, start and stop the app, and bring your terminal back |
 
 ## Tests
 

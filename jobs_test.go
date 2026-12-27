@@ -10,15 +10,16 @@ import (
 	"time"
 )
 
-func newStore(t *testing.T, text string) *store {
+// useFile makes the app use a new, separate file with this text in it. Empty text means there is no file yet.
+func useFile(t *testing.T, text string) {
 	t.Helper()
-	s := &store{dir: t.TempDir()}
+	dataFolder = t.TempDir()
 	if text != "" {
-		must(t, os.WriteFile(s.path(), []byte(text), 0o644))
+		must(t, os.WriteFile(filePath(), []byte(text), 0o644))
 	}
-	return s
 }
 
+// must stops the test if something went wrong.
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -26,112 +27,116 @@ func must(t *testing.T, err error) {
 	}
 }
 
-func byCompany(t *testing.T, s *store) map[string]job {
+// jobsByCompany returns the jobs in the file, so a test can look one up by its company.
+func jobsByCompany(t *testing.T) map[string]Job {
 	t.Helper()
-	jobs, err := s.list()
+	jobs, err := listJobs()
 	must(t, err)
-	found := map[string]job{}
-	for _, j := range jobs {
-		found[j.row["company"]] = j
+	found := map[string]Job{}
+	for _, job := range jobs {
+		found[job["company"]] = job
 	}
 	return found
 }
 
 func TestAddUpdateDelete(t *testing.T) {
-	s := newStore(t, "")
+	useFile(t, "")
 	notes := "line one\nline \"two\", é"
-	j, err := s.add(row{"company": "Acme, Inc.", "notes": notes})
+	j, err := addJob(Job{"company": "Acme, Inc.", "notes": notes})
 	must(t, err)
-	if got := byCompany(t, s)["Acme, Inc."].row["notes"]; got != notes {
+	if got := jobsByCompany(t)["Acme, Inc."]["notes"]; got != notes {
 		t.Errorf("notes = %q", got)
 	}
-	j, err = s.update(j.row["id"], row{"status": "Applied"})
+	j, err = changeJob(j["id"], Job{"status": "Applied"})
 	must(t, err)
-	if j.row["company"] != "Acme, Inc." || j.row["status"] != "Applied" {
-		t.Errorf("updated = %v", j.row)
+	if j["company"] != "Acme, Inc." || j["status"] != "Applied" {
+		t.Errorf("updated = %v", j)
 	}
-	if _, err := s.update("nope", row{}); err != errNotFound {
+	if _, err := changeJob("nope", Job{}); err != errNoSuchJob {
 		t.Errorf("err = %v", err)
 	}
-	must(t, s.delete(j.row["id"]))
-	if len(byCompany(t, s)) != 0 || s.delete(j.row["id"]) != errNotFound {
+	must(t, deleteJob(j["id"]))
+	if len(jobsByCompany(t)) != 0 || deleteJob(j["id"]) != errNoSuchJob {
 		t.Error("the job is still there")
 	}
 }
 
 func TestHandEditsSurvive(t *testing.T) {
-	s := newStore(t, "\ufeffcompany,deadline,status,my column\r\nAcme,1/5/27,applied,keep me\r\nGlobex,soon,,x\r\n,,,\r\n")
-	before := byCompany(t, s)
-	if j := before["Acme"]; j.row["deadline"] != "2027-01-05" || j.row["status"] != "Applied" {
-		t.Errorf("Acme = %v", j.row)
+	useFile(t, "\ufeffcompany,deadline,status,my column\r\nAcme,1/5/27,applied,keep me\r\nGlobex,soon,,x\r\n,,,\r\n")
+	before := jobsByCompany(t)
+	if j := before["Acme"]; j["deadline"] != "2027-01-05" || j["status"] != "Applied" {
+		t.Errorf("Acme = %v", j)
 	}
-	_, err := s.update(before["Globex"].row["id"], row{"role": "Intern"})
+	_, err := changeJob(before["Globex"]["id"], Job{"role": "Intern"})
 	must(t, err)
-	after := byCompany(t, s)
-	if len(after) != 2 || after["Acme"].row["my column"] != "keep me" || after["Globex"].row["deadline"] != "soon" ||
-		after["Acme"].row["id"] != before["Acme"].row["id"] {
+	after := jobsByCompany(t)
+	if len(after) != 2 || after["Acme"]["my column"] != "keep me" || after["Globex"]["deadline"] != "soon" ||
+		after["Acme"]["id"] != before["Acme"]["id"] {
 		t.Errorf("after = %v", after)
 	}
 }
 
 func TestCopiedRowGetsItsOwnID(t *testing.T) {
-	jobs := byCompany(t, newStore(t, "id,company\na1,Acme\na1,Globex\n"))
-	if jobs["Acme"].row["id"] == jobs["Globex"].row["id"] {
+	useFile(t, "id,company\na1,Acme\na1,Globex\n")
+	jobs := jobsByCompany(t)
+	if jobs["Acme"]["id"] == jobs["Globex"]["id"] {
 		t.Error("two jobs share an id")
 	}
 }
 
 func TestOldMacLineEndings(t *testing.T) {
-	jobs := byCompany(t, newStore(t, "company,deadline\rAcme,2027-1-5\rGlobex,\r"))
-	if len(jobs) != 2 || jobs["Acme"].row["deadline"] != "2027-01-05" {
+	useFile(t, "company,deadline\rAcme,2027-1-5\rGlobex,\r")
+	jobs := jobsByCompany(t)
+	if len(jobs) != 2 || jobs["Acme"]["deadline"] != "2027-01-05" {
 		t.Errorf("jobs = %v", jobs)
 	}
 }
 
 func TestOldWindowsEncoding(t *testing.T) {
-	if _, ok := byCompany(t, newStore(t, "company\nCaf\xe9 \x96 Co\n"))["Café – Co"]; !ok {
+	useFile(t, "company\nCaf\xe9 \x96 Co\n")
+	if _, found := jobsByCompany(t)["Café – Co"]; !found {
 		t.Error("the name was misread")
 	}
 }
 
 func TestBrokenFileIsNotOverwritten(t *testing.T) {
 	for _, text := range []string{"id,company\na1,Acme,extra\n", "Acme,Intern\n", "company,company\na,b\n", "company\n\"Acme\n"} {
-		s := newStore(t, text)
-		if _, err := s.add(row{"company": "New"}); err == nil {
+		useFile(t, text)
+		if _, err := addJob(Job{"company": "New"}); err == nil {
 			t.Errorf("%q was accepted", text)
 		}
-		if now, _ := os.ReadFile(s.path()); string(now) != text {
+		if now, _ := os.ReadFile(filePath()); string(now) != text {
 			t.Errorf("%q became %q", text, now)
 		}
 	}
 }
 
 func TestOldBackupsAreRemoved(t *testing.T) {
-	s := newStore(t, "")
-	for i := range keepBackups + 5 {
-		_, err := s.add(row{"company": fmt.Sprint(i)})
+	useFile(t, "")
+	for i := range backupsToKeep + 5 {
+		_, err := addJob(Job{"company": fmt.Sprint(i)})
 		must(t, err)
 	}
-	if files, _ := os.ReadDir(s.dir + "/backups"); len(files) != keepBackups {
+	if files, _ := os.ReadDir(dataFolder + "/backups"); len(files) != backupsToKeep {
 		t.Errorf("%d backups", len(files))
 	}
 }
 
 func TestOrderAndOverdue(t *testing.T) {
-	s := newStore(t, "")
+	useFile(t, "")
 	day := func(n int) string { return time.Now().AddDate(0, 0, n).Format(time.DateOnly) }
 	for _, j := range [][3]string{{"Closed", "Rejected", day(1)}, {"None", "Saved", ""}, {"Later", "Saved", day(9)},
 		{"Late", "Saved", day(-1)}, {"Sent", "Applied", day(-1)}} {
-		_, err := s.add(row{"company": j[0], "status": j[1], "deadline": j[2]})
+		_, err := addJob(Job{"company": j[0], "status": j[1], "deadline": j[2]})
 		must(t, err)
 	}
-	jobs, err := s.list()
+	jobs, err := listJobs()
 	must(t, err)
 	var order, late []string
 	for _, j := range jobs {
-		order = append(order, j.row["company"])
-		if j.overdue {
-			late = append(late, j.row["company"])
+		order = append(order, j["company"])
+		if isOverdue(j) {
+			late = append(late, j["company"])
 		}
 	}
 	if !slices.Equal(order, []string{"Late", "Later", "None", "Sent", "Closed"}) || !slices.Equal(late, []string{"Late"}) {
@@ -139,8 +144,23 @@ func TestOrderAndOverdue(t *testing.T) {
 	}
 }
 
+func TestBetterFitGoesFirst(t *testing.T) {
+	useFile(t, "company,fit,deadline\nAlpha,,\nBeta,40,\nGamma,100,\nDelta,9,\nOdd,lots,\nSoon,1,"+
+		time.Now().AddDate(0, 0, 3).Format(time.DateOnly)+"\n")
+	jobs, err := listJobs()
+	must(t, err)
+	var order []string
+	for _, job := range jobs {
+		order = append(order, job["company"])
+	}
+	if !slices.Equal(order, []string{"Soon", "Gamma", "Beta", "Delta", "Alpha", "Odd"}) {
+		t.Errorf("order = %v", order)
+	}
+}
+
 func TestAPI(t *testing.T) {
-	server := newServer(newStore(t, ""))
+	useFile(t, "")
+	server := newServer()
 	for _, c := range []struct {
 		method, path, body, host, kind string
 		code                           int
@@ -153,6 +173,13 @@ func TestAPI(t *testing.T) {
 		{"POST", "/api/jobs", `{"company":"x","deadline":"soon"}`, "", "", 422, "dates look like"},
 		{"POST", "/api/jobs", `{"company":"x","status":"hm"}`, "", "", 422, "status must be"},
 		{"POST", "/api/jobs", `{"company":"x","job_url":"javascript:alert(1)"}`, "", "", 422, "links must start"},
+		{"POST", "/api/jobs", `{"company":"x","fit":"085"}`, "", "", 201, `"fit":"85"`},
+		{"POST", "/api/jobs", `{"company":"x","fit":"100"}`, "", "", 201, `"fit":"100"`},
+		{"POST", "/api/jobs", `{"company":"x","fit":""}`, "", "", 201, `"fit":""`},
+		{"POST", "/api/jobs", `{"company":"x","fit":"0"}`, "", "", 422, "from 1 to 100"},
+		{"POST", "/api/jobs", `{"company":"x","fit":"101"}`, "", "", 422, "from 1 to 100"},
+		{"POST", "/api/jobs", `{"company":"x","fit":"7.5"}`, "", "", 422, "from 1 to 100"},
+		{"POST", "/api/jobs", `{"company":"x","fit":"good"}`, "", "", 422, "from 1 to 100"},
 		{"POST", "/api/jobs", `{"company":"x","id":"1"}`, "", "", 422, "no field named"},
 		{"POST", "/api/jobs", `{"company":1}`, "", "", 422, "must be text"},
 		{"PATCH", "/api/jobs/nope", `{"role":"x"}`, "", "", 404, "No job"},

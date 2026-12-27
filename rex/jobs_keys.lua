@@ -1,0 +1,281 @@
+-- What each key and click does.
+
+local data = require("jobs_data")
+local pane = require("jobs_pane")
+
+local keys = {}
+local FIELDS = data.FIELDS
+
+local function is_escape(key)
+  return key == "esc" or key == "escape"
+end
+
+-- Adds a typed letter to some text, or removes one for backspace.
+-- `key` is the key's name, like "shift+n". `letter` is what it types, like "N".
+local function type_into(text, key, letter)
+  if key == "backspace" then
+    local last_letter = "[^\128-\191][\128-\191]*$" -- letters like é are more than one byte
+    return (text:gsub(last_letter, ""))
+  end
+  if key == "space" or key == "shift+space" then return text .. " " end
+
+  local is_shortcut = key:match("ctrl%+") or key:match("super%+")
+  local is_letter = letter and letter ~= "" and not letter:find("%c")
+  if is_letter and not is_shortcut then return text .. letter end
+  return text
+end
+
+-- ---------- The form ----------
+
+-- Opens the form. Without an id, saving it adds a new job.
+local function open_form(state, job, id, message)
+  local form = { id = id, values = {}, before = {}, selected = 1 }
+  for _, field in ipairs(FIELDS) do
+    local value = job[field.name] or ""
+    form.values[field.name] = value
+    form.before[field.name] = value
+  end
+  if form.values.status == "" then form.values.status = "Saved" end
+  state.form = form
+  state.message = message
+end
+
+local function save_new_job(block, form)
+  return data.save(block, "POST", "/jobs", form.values)
+end
+
+-- Sends only the values that changed.
+local function save_edited_job(block, form)
+  local changed = {}
+  for _, field in ipairs(FIELDS) do
+    local value = form.values[field.name]
+    if value ~= form.before[field.name] then changed[field.name] = value end
+  end
+  local nothing_changed = next(changed) == nil
+  if nothing_changed then return true end
+  return data.save(block, "PATCH", "/jobs/" .. form.id, changed)
+end
+
+local function save_form(block)
+  local state = block.cache
+  local save = state.form.id and save_edited_job or save_new_job
+  local worked = save(block, state.form)
+  if worked then state.form = nil end -- if not, the form stays open and shows why
+end
+
+local function press_in_form(block, key, letter)
+  local state = block.cache
+  local form = state.form
+  local field = FIELDS[form.selected].name
+
+  if is_escape(key) then
+    state.form = nil
+    state.message = nil
+  elseif key == "enter" then
+    save_form(block)
+  elseif key == "down" or key == "tab" then
+    form.selected = form.selected + 1
+    if form.selected > #FIELDS then form.selected = 1 end
+  elseif key == "up" or key == "shift+tab" then
+    form.selected = form.selected - 1
+    if form.selected < 1 then form.selected = #FIELDS end
+  elseif field == "status" then
+    if key == "right" or key == "space" then
+      form.values.status = data.next_status(state, form.values.status, 1)
+    elseif key == "left" then
+      form.values.status = data.next_status(state, form.values.status, -1)
+    end
+  else
+    form.values[field] = type_into(form.values[field], key, letter)
+  end
+end
+
+-- ---------- The search, link and fit boxes ----------
+
+-- Reads the pasted link, then opens the form with what it found.
+local function read_link(block)
+  local state = block.cache
+  state.message = "Reading the page…"
+  block:redraw()
+
+  local answer, problem = data.ask("POST", "/preview", { url = state.prompt.text })
+  if not answer then
+    state.message = problem
+    return
+  end
+  local message = answer.note
+  if message == "" then message = "Check these details before you save." end
+  state.prompt = nil
+  open_form(state, answer.job, nil, message)
+end
+
+-- Saves the score from the fit box. An empty box clears the score.
+local function save_fit(block)
+  local state = block.cache
+  local prompt = state.prompt
+  state.prompt = nil
+  data.save(block, "PATCH", "/jobs/" .. prompt.job_id, { fit = prompt.text })
+end
+
+-- Uses the text in the search box as the search, while you type.
+local function update_search(state)
+  if state.prompt and state.prompt.kind == "search" then
+    state.search = state.prompt.text
+  end
+  data.update_list(state)
+end
+
+local function press_in_prompt(block, key, letter)
+  local state = block.cache
+  local prompt = state.prompt
+
+  if is_escape(key) then
+    if prompt.kind == "search" then state.search = "" end
+    state.prompt = nil
+    state.message = nil
+  elseif key == "enter" then
+    if prompt.kind == "link" then
+      read_link(block)
+      return
+    elseif prompt.kind == "fit" then
+      save_fit(block)
+      return
+    end
+    state.prompt = nil
+  else
+    prompt.text = type_into(prompt.text, key, letter)
+  end
+  update_search(state)
+end
+
+-- ---------- The list ----------
+
+local function select_job(state, index)
+  index = math.max(1, math.min(index, #state.visible)) -- stop at the top and bottom
+  state.selected = index
+  state.selected_id = state.visible[index].id
+end
+
+local function open_link(state, link)
+  if link and link:match("^https?://") then
+    rex.exec({ "/usr/bin/open", link })
+  else
+    state.message = "This job doesn't have that link yet."
+  end
+end
+
+-- Keys that always work in the list.
+local LIST_KEYS = {
+  q = function(block) pane.quit(block) end,
+  r = function(block) data.load_jobs(block) end,
+  a = function(block, state) open_form(state, {}) end,
+  p = function(block, state) state.prompt = { kind = "link", text = "" } end,
+  ["/"] = function(block, state) state.prompt = { kind = "search", text = state.search } end,
+  h = function(block, state)
+    state.show_closed = not state.show_closed
+    data.update_list(state)
+  end,
+}
+
+-- Keys that do something to the picked job.
+local JOB_KEYS = {
+  up = function(block, state) select_job(state, state.selected - 1) end,
+  down = function(block, state) select_job(state, state.selected + 1) end,
+  enter = function(block, state, job) open_form(state, job, job.id) end,
+  o = function(block, state, job) open_link(state, job.job_url) end,
+  c = function(block, state, job) open_link(state, job.company_url) end,
+  f = function(block, state, job)
+    state.prompt = { kind = "fit", text = "", job_id = job.id }
+  end,
+  s = function(block, state, job)
+    local status = data.next_status(state, job.status, 1)
+    data.save(block, "PATCH", "/jobs/" .. job.id, { status = status })
+  end,
+  d = function(block, state, job)
+    state.deleting_id = job.id
+    state.message = "Delete " .. job.company .. "? Press y to delete, any other key to keep it."
+  end,
+}
+JOB_KEYS.k = JOB_KEYS.up
+JOB_KEYS.j = JOB_KEYS.down
+JOB_KEYS.e = JOB_KEYS.enter
+
+-- The key after d: y deletes the job, and anything else keeps it.
+local function answer_delete(block, key)
+  local state = block.cache
+  local id = state.deleting_id
+  state.deleting_id = nil
+  state.message = nil
+  if key == "y" then data.save(block, "DELETE", "/jobs/" .. id) end
+end
+
+local function press_in_list(block, key)
+  local state = block.cache
+  if state.deleting_id then
+    answer_delete(block, key)
+    return
+  end
+
+  state.message = nil
+  local job = state.visible[state.selected]
+  if LIST_KEYS[key] then
+    LIST_KEYS[key](block, state)
+  elseif JOB_KEYS[key] and job then
+    JOB_KEYS[key](block, state, job)
+  end
+end
+
+-- ---------- What Rex calls ----------
+
+function keys.press(block, event)
+  local state = block.cache
+  if state.form then
+    press_in_form(block, event.key, event.text)
+  elseif state.prompt then
+    press_in_prompt(block, event.key, event.text)
+  else
+    press_in_list(block, event.key)
+  end
+  block:redraw()
+end
+
+-- A click picks a job or a form field. Clicking the picked job again edits it.
+function keys.click(block, event)
+  local state = block.cache
+  local is_click = event.kind == "press" and event.button == "left"
+  if not is_click or state.prompt or state.deleting_id then return end
+
+  local lines_above = state.form and 2 or 3
+  local row = event.y - lines_above
+  if row < 1 or row > (state.row_count or 0) then return end
+  local index = state.first_row + row
+
+  if state.form then
+    if FIELDS[index] then state.form.selected = index end
+  elseif state.visible[index] then
+    local job = state.visible[index]
+    if index == state.selected then open_form(state, job, job.id) end
+    select_job(state, index)
+  end
+  block:redraw()
+end
+
+function keys.paste(block, event)
+  local state = block.cache
+  local text = event.text or ""
+  text = text:gsub("%s+", " ")                -- make it one line
+  text = text:gsub("^ ", ""):gsub(" $", "")   -- no spaces at the ends
+
+  if state.prompt then
+    state.prompt.text = state.prompt.text .. text
+    update_search(state)
+  elseif state.form then
+    local field = FIELDS[state.form.selected].name
+    if field ~= "status" then
+      state.form.values[field] = state.form.values[field] .. text
+    end
+  end
+  block:redraw()
+end
+
+return keys
