@@ -2,6 +2,8 @@
 
 A small, simple tracker for job and internship applications. Everything is stored in one CSV file that you own.
 
+(vibe coded to meet criteria)
+
 You can use it two ways, and both show the same jobs:
 
 | | Docker only | With Rex |
