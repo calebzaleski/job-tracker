@@ -10,16 +10,25 @@ local function is_escape(key)
   return key == "esc" or key == "escape"
 end
 
+-- Says if a key clears the whole box: cmd or ctrl with either delete key.
+local function is_clear(key)
+  if key == "ctrl+u" then return true end -- the Rex app sends this when you press cmd+delete
+  local modifier, name = key:match("^(%a+)%+(%a+)$")
+  local is_modifier = modifier == "super" or modifier == "cmd" or modifier == "ctrl"
+  return is_modifier and (name == "backspace" or name == "delete")
+end
+
 -- Adds a typed letter to some text, or removes one for backspace.
 -- `key` is the key's name, like "shift+n". `letter` is what it types, like "N".
 local function type_into(text, key, letter)
+  if is_clear(key) then return "" end
   if key == "backspace" then
     local last_letter = "[^\128-\191][\128-\191]*$" -- letters like é are more than one byte
     return (text:gsub(last_letter, ""))
   end
   if key == "space" or key == "shift+space" then return text .. " " end
 
-  local is_shortcut = key:match("ctrl%+") or key:match("super%+")
+  local is_shortcut = key:match("ctrl%+") or key:match("cmd%+") or key:match("super%+")
   local is_letter = letter and letter ~= "" and not letter:find("%c")
   if is_letter and not is_shortcut then return text .. letter end
   return text
@@ -63,6 +72,27 @@ local function save_form(block)
   if worked then state.form = nil end -- if not, the form stays open and shows why
 end
 
+-- Says if this is a new job with nothing filled in yet. The status doesn't count, because it starts as Saved.
+local function is_empty_form(form)
+  if form.id then return false end
+  for _, field in ipairs(FIELDS) do
+    if field.name ~= "status" and form.values[field.name] ~= "" then return false end
+  end
+  return true
+end
+
+-- Esc saves and closes. If the app refuses to save, such as with no company, pressing esc again closes the form.
+local function leave_form(block, tried_already)
+  local state = block.cache
+  if tried_already or is_empty_form(state.form) then
+    state.form = nil
+    state.message = nil
+    return
+  end
+  save_form(block)
+  if state.form then state.form.esc_failed = true end
+end
+
 -- Picks a form field. It goes around at the ends.
 local function select_field(form, index)
   if index > #FIELDS then index = 1 end
@@ -83,7 +113,7 @@ local function press_in_type(form, key, letter)
   if key == "right" or key == "left" then
     form.values.type = data.next_choice(data.TYPES, form.values.type, key == "right" and 1 or -1)
     form.is_typing_type = false
-  elseif key == "backspace" or type_into("", key, letter) ~= "" then
+  elseif key == "backspace" or is_clear(key) or type_into("", key, letter) ~= "" then
     start_typing_type(form)
     form.values.type = type_into(form.values.type, key, letter)
   end
@@ -93,10 +123,11 @@ local function press_in_form(block, key, letter)
   local state = block.cache
   local form = state.form
   local field = FIELDS[form.selected].name
+  local esc_failed = form.esc_failed
+  form.esc_failed = false -- any other key means you are still editing
 
   if is_escape(key) then
-    state.form = nil
-    state.message = nil
+    leave_form(block, esc_failed)
   elseif key == "enter" then
     save_form(block)
   elseif key == "down" or key == "tab" then
@@ -156,6 +187,10 @@ local function press_in_prompt(block, key, letter)
   local prompt = state.prompt
 
   if is_escape(key) then
+    if prompt.kind == "fit" and prompt.text ~= "" then
+      save_fit(block)
+      return
+    end
     if prompt.kind == "search" then state.search = "" end
     state.prompt = nil
     state.message = nil
@@ -307,6 +342,7 @@ function keys.paste(block, event)
     update_search(state)
   elseif state.form then
     local field = FIELDS[state.form.selected].name
+    state.form.esc_failed = false
     if field == "type" then start_typing_type(state.form) end
     if field == "job_url" or field == "company_url" then
       state.form.values[field] = text -- a pasted link replaces the old one

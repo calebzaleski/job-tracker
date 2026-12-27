@@ -6,8 +6,10 @@ local draw = {}
 local FIELDS = data.FIELDS
 
 local LIST_HELP = "q quit  ↑↓ move  ⏎ edit  a add  p paste link  s status  f fit  t type  o open job  c company site  d delete  / search  h finished"
-local FORM_HELP = "↑↓ field  type to change  ←→ pick  ⏎ save  esc cancel"
+local FORM_HELP = "↑↓ field  type to change  ←→ pick  ⏎ or esc save"
+local FAILED_HELP = "not saved yet  fix it, or esc again to close"
 local PROMPT_HELP = "⏎ done  esc cancel"
+local FIT_HELP = "⏎ or esc save"
 local PROMPT_LABELS = { link = "Job link: ", search = "Search: ", fit = "Fit, 1 to 100 (empty clears it): " }
 
 -- ---------- Colors ----------
@@ -256,8 +258,8 @@ end
 -- Splits the commands into lines that fit the pane. A command is never split in half.
 local function help_lines(state, frame, width)
   local help = LIST_HELP
-  if state.form then help = FORM_HELP end
-  if state.prompt then help = PROMPT_HELP end
+  if state.form then help = state.form.esc_failed and FAILED_HELP or FORM_HELP end
+  if state.prompt then help = state.prompt.kind == "fit" and FIT_HELP or PROMPT_HELP end
 
   local lines = { "" }
   for command in (help .. "  "):gmatch("(.-)  ") do -- two spaces come after each command

@@ -79,6 +79,7 @@ The first start builds the app, so it takes longer. It builds again only when th
 You can also click a job to pick it, and click it again to edit it.
 
 In the form, use `←` `→` to pick a status or a type. You can also type your own label as the type.
+`enter` or `esc` saves. `cmd+delete` or `ctrl+delete` clears the box you are in.
 
 The list shows the location when the pane is at least 67 characters wide, and the type when it is at least 78 wide.
 The full deadline date is in the edit form.
