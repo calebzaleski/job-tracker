@@ -1,4 +1,4 @@
-# Job Tracker
+# Application Tracker
 
 A small, simple tracker for job and internship applications. Everything is stored in one CSV file that you own.
 
